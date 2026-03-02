@@ -10,9 +10,6 @@ function App() {
   }, [isDarkMode]);
 
   // --- API CONFIG ---
-  // Replace this with your actual Hugging Face Direct URL (ending in .hf.space)
-  // IMPORTANT: Do not put a trailing slash here
-
   const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
 
   // --- SEARCH STATE ---
@@ -26,6 +23,25 @@ function App() {
   const [uploadFiles, setUploadFiles] = useState([]);
   const [folderName, setFolderName] = useState("");
   const [uploading, setUploading] = useState(false);
+  
+  // --- NEW: CATEGORY STATE ---
+  const [categories, setCategories] = useState([]);
+
+  // --- FETCH EXISTING CATEGORIES ON LOAD ---
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/categories`);
+        const data = await response.json();
+        if (data.categories) {
+          setCategories(data.categories);
+        }
+      } catch (error) {
+        console.error("Failed to fetch categories:", error);
+      }
+    };
+    fetchCategories();
+  }, []);
 
   // --- SEARCH TAB LOGIC ---
   const handleSearchFileChange = (event) => {
@@ -40,11 +56,12 @@ function App() {
     if (!selectedFile) return alert("Please select an image first!");
     
     setLoading(true);
+    setResults([]); // Clear old results immediately
+    
     const formData = new FormData();
     formData.append("file", selectedFile);
 
     try {
-      // UPDATED: Added /api/search to the URL
       const response = await fetch(`${API_BASE_URL}/api/search`, {
         method: "POST",
         body: formData,
@@ -58,7 +75,7 @@ function App() {
       }
     } catch (error) {
       console.error("Error searching:", error);
-      alert("Failed to search database. Make sure the backend is 'Running'.");
+      alert("Failed to search database.");
     } finally {
       setLoading(false);
     }
@@ -77,14 +94,12 @@ function App() {
     setUploading(true);
     const formData = new FormData();
     
-    // UPDATED: Ensure the key 'files' matches your Backend List[UploadFile]
     uploadFiles.forEach((file) => {
       formData.append("files", file);
     });
     formData.append("folder_name", folderName);
 
     try {
-      // UPDATED: Added /api/upload to the URL
       const response = await fetch(`${API_BASE_URL}/api/upload`, {
         method: "POST",
         body: formData,
@@ -160,7 +175,7 @@ function App() {
             disabled={loading}
             className={`btn btn-primary ${loading ? 'pulsing-text' : ''}`}
           >
-            {loading ? "Searching..." : "Search Database"}
+            {loading ? "Searching AI Database..." : "Search Database"}
           </button>
         </div>
 
@@ -179,6 +194,37 @@ function App() {
               className="text-input"
             />
           </div>
+
+          {/* NEW: DYNAMIC CATEGORY TAGS */}
+          {categories.length > 0 && (
+            <div style={{ marginTop: "8px", marginBottom: "15px" }}>
+              <p style={{ fontSize: "0.8rem", color: "var(--text-main)", marginBottom: "6px", opacity: 0.8 }}>
+                Existing Categories (Click to auto-fill):
+              </p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                {categories.map((cat, idx) => (
+                  <span 
+                    key={idx} 
+                    onClick={() => setFolderName(cat)}
+                    style={{ 
+                      padding: "4px 10px", 
+                      backgroundColor: isDarkMode ? "#374151" : "#e2e8f0", 
+                      color: "var(--text-main)",
+                      borderRadius: "15px", 
+                      fontSize: "0.75rem", 
+                      cursor: "pointer",
+                      border: "1px solid var(--input-border)",
+                      transition: "0.2s"
+                    }}
+                    onMouseOver={(e) => e.target.style.backgroundColor = isDarkMode ? "#4b5563" : "#cbd5e1"}
+                    onMouseOut={(e) => e.target.style.backgroundColor = isDarkMode ? "#374151" : "#e2e8f0"}
+                  >
+                    {cat}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           <label style={{ fontWeight: "500", color: "var(--text-main)", marginBottom: "8px", display: "block" }}>
             Select Images
@@ -212,9 +258,21 @@ function App() {
       <div>
         <h2 className="results-header">Search Results</h2>
         
-        {results.length > 0 && filteredResults.length === 0 && (
-          <div style={{ backgroundColor: isDarkMode ? "rgba(220, 38, 38, 0.2)" : "#fef2f2", color: isDarkMode ? "#f87171" : "#991b1b", padding: "15px", borderRadius: "8px", border: isDarkMode ? "1px solid #b91c1c" : "1px solid #fecaca" }}>
-            No images match your {threshold}% threshold.
+        {/* NEW: PROPER "NO RESULTS" WARNING */}
+        {results.length > 0 && filteredResults.length === 0 && !loading && (
+          <div style={{ 
+            padding: "20px", 
+            textAlign: "center", 
+            backgroundColor: isDarkMode ? "rgba(239, 68, 68, 0.1)" : "#fef2f2", 
+            color: isDarkMode ? "#f87171" : "#dc2626", 
+            borderRadius: "8px", 
+            marginTop: "20px", 
+            border: isDarkMode ? "1px solid #7f1d1d" : "1px solid #fca5a5" 
+          }}>
+            <h3 style={{ marginTop: "0" }}>🚫 No Similar Images Found</h3>
+            <p style={{ marginBottom: "0" }}>
+              The AI searched the database, but couldn't find anything that matches your <strong>{threshold}%</strong> confidence level. Try uploading a different image or lowering the slider.
+            </p>
           </div>
         )}
 

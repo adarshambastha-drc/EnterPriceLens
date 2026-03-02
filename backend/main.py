@@ -7,7 +7,7 @@ import shutil
 import uuid
 import re
 import inflect  # <-- NEW: Import inflect
-
+import cloudinary.api
 from src.models import AIModelManager
 from src.cloud_db import CloudDB
 
@@ -15,7 +15,7 @@ app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], 
+    allow_origins=["*"],  # This allows your Vercel URL to talk to Hugging Face
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -102,3 +102,17 @@ async def search_database(file: UploadFile = File(...)):
         return {"results": results}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+    
+@app.get("/api/categories")
+async def get_categories():
+    try:
+        # Ask Cloudinary for all the root folders
+        result = cloudinary.api.root_folders()
+        
+        # Extract just the names into a simple list
+        folders = [folder["name"] for folder in result.get("folders", [])]
+        
+        return {"categories": folders}
+    except Exception as e:
+        print(f"Error fetching categories: {e}")
+        return {"categories": []}
