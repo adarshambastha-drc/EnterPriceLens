@@ -5,10 +5,14 @@ function App() {
   // --- THEME STATE ---
   const [isDarkMode, setIsDarkMode] = useState(false);
 
-  // Apply dark mode to the actual HTML document body so the whole page changes color
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', isDarkMode ? 'dark' : 'light');
   }, [isDarkMode]);
+
+  // --- API CONFIG ---
+  // Replace this with your actual Hugging Face Direct URL (ending in .hf.space)
+  // IMPORTANT: Do not put a trailing slash here
+  const API_BASE_URL = "https://adarsh-visual-search-api.hf.space";
 
   // --- SEARCH STATE ---
   const [selectedFile, setSelectedFile] = useState(null);
@@ -39,7 +43,8 @@ function App() {
     formData.append("file", selectedFile);
 
     try {
-      const response = await fetch("https://adarsh-visual-search-api.hf.space", {
+      // UPDATED: Added /api/search to the URL
+      const response = await fetch(`${API_BASE_URL}/api/search`, {
         method: "POST",
         body: formData,
       });
@@ -52,7 +57,7 @@ function App() {
       }
     } catch (error) {
       console.error("Error searching:", error);
-      alert("Failed to search database.");
+      alert("Failed to search database. Make sure the backend is 'Running'.");
     } finally {
       setLoading(false);
     }
@@ -71,23 +76,27 @@ function App() {
     setUploading(true);
     const formData = new FormData();
     
+    // UPDATED: Ensure the key 'files' matches your Backend List[UploadFile]
     uploadFiles.forEach((file) => {
       formData.append("files", file);
     });
     formData.append("folder_name", folderName);
 
     try {
-      const response = await fetch("https://adarsh-visual-search-api.hf.space", {
+      // UPDATED: Added /api/upload to the URL
+      const response = await fetch(`${API_BASE_URL}/api/upload`, {
         method: "POST",
         body: formData,
       });
       
       const data = await response.json();
-      alert(data.message || "Success! Images added to Cloudinary and Pinecone.");
+      alert(data.message || "Success! Images processed and added.");
       
       setUploadFiles([]);
       setFolderName("");
-      document.getElementById('bulk-upload-input').value = "";
+      if(document.getElementById('bulk-upload-input')) {
+        document.getElementById('bulk-upload-input').value = "";
+      }
     } catch (error) {
       console.error("Error uploading:", error);
       alert("Failed to upload images.");
@@ -101,7 +110,6 @@ function App() {
   return (
     <div className="app-container">
       
-      {/* HEADER WITH DARK MODE TOGGLE */}
       <div className="header-container">
         <h1 className="title">Visual Search AI 🔍</h1>
         <button 
@@ -114,10 +122,10 @@ function App() {
       
       <div className="dashboard-grid">
         
-        {/* LEFT COLUMN: SEARCH */}
+        {/* SEARCH COLUMN */}
         <div className="glass-card">
           <h2 className="section-title">Search Database</h2>
-          <p className="section-desc">Upload a reference image to find visually similar matches.</p>
+          <p className="section-desc">Upload a reference image to find matches.</p>
           
           <input 
             type="file" 
@@ -134,7 +142,7 @@ function App() {
 
           <div className="slider-container">
             <label style={{ fontWeight: "600", color: "var(--text-main)" }}>
-              Minimum AI Confidence: <span style={{ color: "#4f46e5" }}>{threshold}%</span>
+              Minimum Similarity: <span style={{ color: "#4f46e5" }}>{threshold}%</span>
             </label>
             <input 
               type="range" 
@@ -144,9 +152,6 @@ function App() {
               onChange={(e) => setThreshold(Number(e.target.value))} 
               className="custom-slider"
             />
-            <p className="section-desc" style={{ fontSize: "0.8rem", marginTop: "8px", marginBottom: "0" }}>
-              Filters out low-probability matches below {threshold}%.
-            </p>
           </div>
           
           <button 
@@ -154,14 +159,14 @@ function App() {
             disabled={loading}
             className={`btn btn-primary ${loading ? 'pulsing-text' : ''}`}
           >
-            {loading ? "Searching AI Database..." : "Search Database"}
+            {loading ? "Searching..." : "Search Database"}
           </button>
         </div>
 
-        {/* RIGHT COLUMN: UPLOAD TO DB */}
+        {/* UPLOAD COLUMN */}
         <div className="glass-card">
           <h2 className="section-title">Add to Database (Bulk)</h2>
-          <p className="section-desc">Train the AI by uploading multiple images to a category.</p>
+          <p className="section-desc">Populate your database with new images.</p>
           
           <div>
             <label style={{ fontWeight: "500", color: "var(--text-main)" }}>Category Name</label>
@@ -169,7 +174,7 @@ function App() {
               type="text" 
               value={folderName} 
               onChange={(e) => setFolderName(e.target.value)} 
-              placeholder="e.g., Sports Cars, Animals"
+              placeholder="e.g., Furniture, Cars"
               className="text-input"
             />
           </div>
@@ -188,7 +193,7 @@ function App() {
 
           {uploadFiles.length > 0 && (
             <div style={{ backgroundColor: isDarkMode ? "rgba(16, 185, 129, 0.2)" : "#ecfdf5", color: isDarkMode ? "#34d399" : "#065f46", padding: "12px", borderRadius: "8px", marginBottom: "20px", fontWeight: "500", border: isDarkMode ? "1px solid #059669" : "1px solid #a7f3d0" }}>
-              ✓ {uploadFiles.length} images selected and ready!
+              ✓ {uploadFiles.length} images ready!
             </div>
           )}
 
@@ -197,40 +202,34 @@ function App() {
             disabled={uploading}
             className={`btn btn-success ${uploading ? 'pulsing-text' : ''}`}
           >
-            {uploading ? `Processing ${uploadFiles.length} images...` : "Process & Upload All"}
+            {uploading ? `Uploading ${uploadFiles.length}...` : "Process & Upload All"}
           </button>
         </div>
 
       </div>
 
-      {/* RESULTS SECTION */}
       <div>
         <h2 className="results-header">Search Results</h2>
         
         {results.length > 0 && filteredResults.length === 0 && (
           <div style={{ backgroundColor: isDarkMode ? "rgba(220, 38, 38, 0.2)" : "#fef2f2", color: isDarkMode ? "#f87171" : "#991b1b", padding: "15px", borderRadius: "8px", border: isDarkMode ? "1px solid #b91c1c" : "1px solid #fecaca" }}>
-            <strong>No matches found.</strong> The AI found images, but none met your {threshold}% confidence threshold. Try lowering the slider!
+            No images match your {threshold}% threshold.
           </div>
         )}
 
-        {results.length === 0 && !loading && (
-          <p className="section-desc" style={{ fontStyle: "italic" }}>Awaiting your search query...</p>
-        )}
-        
         <div className="results-grid">
           {filteredResults.map((item, index) => (
-            <div key={index} className="result-card" style={{ animationDelay: `${index * 0.05}s` }}>
+            <div key={index} className="result-card">
               <div className="image-wrapper">
-                <img src={item.url} alt={`Result ${index}`} className="result-image" />
+                <img src={item.url} alt="Result" className="result-image" />
               </div>
               <div className="score-badge">
-                Match: <span style={{ color: "#4f46e5" }}>{(item.score * 100).toFixed(1)}%</span>
+                Match: {(item.score * 100).toFixed(1)}%
               </div>
             </div>
           ))}
         </div>
       </div>
-
     </div>
   );
 }
