@@ -1,0 +1,42 @@
+# ==============================
+# SECRETS (CRITICAL)
+# ==============================
+.env
+backend/.env
+
+# ==============================
+# PYTHON & AI BACKEND
+# ==============================
+# Virtual Environments
+backend/myenv/
+myenv/
+venv/
+
+# Caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Uploads & Temporary Files
+backend/temp_uploads/
+
+# Large AI Models (Do not push gigabytes of models to GitHub!)
+*.pt
+*.pth
+backend/yolov8n.pt
+
+# ==============================
+# REACT FRONTEND
+# ==============================
+frontend/node_modules/
+node_modules/
+frontend/dist/
+dist/
+
+# ==============================
+# OS SPECIFIC
+# ==============================
+.DS_Store
+Thumbs.db
+
+.vscode/
