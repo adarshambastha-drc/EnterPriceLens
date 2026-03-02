@@ -12,7 +12,8 @@ function App() {
   // --- API CONFIG ---
   // Replace this with your actual Hugging Face Direct URL (ending in .hf.space)
   // IMPORTANT: Do not put a trailing slash here
-  const API_BASE_URL = "https://adarsh-visual-search-api.hf.space";
+
+  const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
 
   // --- SEARCH STATE ---
   const [selectedFile, setSelectedFile] = useState(null);
