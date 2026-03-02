@@ -116,11 +116,3 @@ Connected directly to the master branch of this GitLab repository for continuous
 
 ---
 
-### How to add this to GitLab:
-1. Save this text in a file named `README.md`.
-2. Open your terminal and run:
-   ```bash
-   git add README.md
-   git commit -m "Added detailed project README"
-   git push origin master
-   ```
