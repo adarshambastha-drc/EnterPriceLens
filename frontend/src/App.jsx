@@ -39,7 +39,7 @@ function App() {
     formData.append("file", selectedFile);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/api/search", {
+      const response = await fetch("https://adarsh-visual-search-api.hf.space", {
         method: "POST",
         body: formData,
       });
@@ -77,7 +77,7 @@ function App() {
     formData.append("folder_name", folderName);
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/api/upload", {
+      const response = await fetch("https://adarsh-visual-search-api.hf.space", {
         method: "POST",
         body: formData,
       });
