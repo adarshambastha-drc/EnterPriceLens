@@ -10,12 +10,22 @@ function App() {
   }, [isDarkMode]);
 
   // --- API CONFIG ---
-  const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
+  const API_BASE_URL = "http://127.0.0.1:8000";
 
   // --- SEARCH STATE ---
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [results, setResults] = useState([]); 
+  const [queryCaption, setQueryCaption] = useState("");
+  const [flippedCards, setFlippedCards] = useState({});
+  
+  const toggleFlip = (index) => {
+    setFlippedCards(prev => ({
+      ...prev,
+      [index]: !prev[index]
+    }));
+  };
+
   const [loading, setLoading] = useState(false);
   const [threshold, setThreshold] = useState(65); 
   
@@ -24,7 +34,7 @@ function App() {
   const [folderName, setFolderName] = useState("");
   const [uploading, setUploading] = useState(false);
   
-  // --- NEW: CATEGORY STATE ---
+  // --- CATEGORY STATE ---
   const [categories, setCategories] = useState([]);
 
   // --- FETCH EXISTING CATEGORIES ON LOAD ---
@@ -56,8 +66,9 @@ function App() {
     if (!selectedFile) return alert("Please select an image first!");
     
     setLoading(true);
-    setResults([]); // Clear old results immediately
-    
+    setResults([]); 
+    setQueryCaption(""); 
+
     const formData = new FormData();
     formData.append("file", selectedFile);
 
@@ -70,6 +81,7 @@ function App() {
       const data = await response.json();
       if (data.results) {
         setResults(data.results);
+        setQueryCaption(data.query_caption); 
       } else {
         alert("No results found.");
       }
@@ -195,7 +207,7 @@ function App() {
             />
           </div>
 
-          {/* NEW: DYNAMIC CATEGORY TAGS */}
+          {/* DYNAMIC CATEGORY TAGS */}
           {categories.length > 0 && (
             <div style={{ marginTop: "8px", marginBottom: "15px" }}>
               <p style={{ fontSize: "0.8rem", color: "var(--text-main)", marginBottom: "6px", opacity: 0.8 }}>
@@ -206,6 +218,7 @@ function App() {
                   <span 
                     key={idx} 
                     onClick={() => setFolderName(cat)}
+                    className="category-tag"
                     style={{ 
                       padding: "4px 10px", 
                       backgroundColor: isDarkMode ? "#374151" : "#e2e8f0", 
@@ -216,8 +229,6 @@ function App() {
                       border: "1px solid var(--input-border)",
                       transition: "0.2s"
                     }}
-                    onMouseOver={(e) => e.target.style.backgroundColor = isDarkMode ? "#4b5563" : "#cbd5e1"}
-                    onMouseOut={(e) => e.target.style.backgroundColor = isDarkMode ? "#374151" : "#e2e8f0"}
                   >
                     {cat}
                   </span>
@@ -257,33 +268,65 @@ function App() {
 
       <div>
         <h2 className="results-header">Search Results</h2>
+
+        {/* AI INTERPRETATION BOX */}
+        {queryCaption && (
+          <div className="query-interpretation">
+            <span style={{ fontSize: "2rem" }}>🧠</span>
+            <div>
+              <p style={{ margin: 0, fontSize: "0.75rem", color: "var(--text-muted)", textTransform: "uppercase", fontWeight: "bold" }}>AI Interpretation of search:</p>
+              <p style={{ margin: "4px 0 0 0", fontSize: "1.2rem", fontStyle: "italic", fontWeight: "500" }}>"{queryCaption}"</p>
+            </div>
+          </div>
+        )}
         
-        {/* NEW: PROPER "NO RESULTS" WARNING */}
+        {/* NO RESULTS WARNING */}
         {results.length > 0 && filteredResults.length === 0 && !loading && (
-          <div style={{ 
-            padding: "20px", 
-            textAlign: "center", 
-            backgroundColor: isDarkMode ? "rgba(239, 68, 68, 0.1)" : "#fef2f2", 
-            color: isDarkMode ? "#f87171" : "#dc2626", 
-            borderRadius: "8px", 
-            marginTop: "20px", 
-            border: isDarkMode ? "1px solid #7f1d1d" : "1px solid #fca5a5" 
-          }}>
+          <div className="no-results-warning">
             <h3 style={{ marginTop: "0" }}>🚫 No Similar Images Found</h3>
-            <p style={{ marginBottom: "0" }}>
-              The AI searched the database, but couldn't find anything that matches your <strong>{threshold}%</strong> confidence level. Try uploading a different image or lowering the slider.
-            </p>
+            <p style={{ marginBottom: "0" }}>Try lowering the slider to see broader matches.</p>
           </div>
         )}
 
         <div className="results-grid">
           {filteredResults.map((item, index) => (
-            <div key={index} className="result-card">
-              <div className="image-wrapper">
-                <img src={item.url} alt="Result" className="result-image" />
-              </div>
-              <div className="score-badge">
-                Match: {(item.score * 100).toFixed(1)}%
+            <div 
+              key={index} 
+              className={`result-card ${flippedCards[index] ? 'flipped' : ''}`}
+              onClick={() => toggleFlip(index)}
+            >
+              <div className="flip-card-inner">
+                
+                {/* FRONT */}
+                <div className="flip-card-front">
+                  <div className="image-wrapper">
+                    <img src={item.url} alt="Result" className="result-image" />
+                  </div>
+                  <div className="score-badge">
+                    Match: {(item.score * 100).toFixed(1)}%
+                  </div>
+                </div>
+
+                {/* BACK: CAPTION + DEBUG SCORES */}
+                <div className="flip-card-back">
+                  <div style={{ marginBottom: "10px", fontSize: "1.8rem" }}>🤖</div>
+                  <p style={{ fontStyle: "italic", fontSize: "0.95rem", padding: "0 15px", color: "var(--text-main)" }}>
+                    "{item.caption || "No description available."}"
+                  </p>
+                  
+                  {/* Score Breakdown Section */}
+                  <div className="debug-score-panel">
+                    <div className="debug-row">
+                      <span>🖼️ Image Match:</span>
+                      <span className="debug-value">{(item.img_score * 100).toFixed(1)}%</span>
+                    </div>
+                    <div className="debug-row">
+                      <span>📝 Caption Match:</span>
+                      <span className="debug-value">{(item.txt_score * 100).toFixed(1)}%</span>
+                    </div>
+                  </div>
+                </div>
+
               </div>
             </div>
           ))}

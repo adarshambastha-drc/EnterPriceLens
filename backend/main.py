@@ -1,118 +1,119 @@
+# main.py
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from typing import List
 from PIL import Image
 import os
 import shutil
 import uuid
 import re
-import inflect  # <-- NEW: Import inflect
-import cloudinary.api
+import inflect 
 from src.models import AIModelManager
-from src.cloud_db import CloudDB
+from src.local_db import LocalDB
 
 app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # This allows your Vercel URL to talk to Hugging Face
+    allow_origins=["*"],  
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-print("Loading AI Models and Cloud DB...")
+os.makedirs("static/uploads", exist_ok=True)
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+print("Loading AI Models and Offline DB...")
 ai = AIModelManager()
-db = CloudDB()
-# Initialize the inflect engine
+db = LocalDB()
 p = inflect.engine() 
 print("Ready!")
 
 os.makedirs("temp_uploads", exist_ok=True)
 
-# --- NEW: Standardization Function ---
 def standardize_category_name(name: str) -> str:
-    """Converts ' Cows ', 'COWS', or 'cow' all into 'cow'."""
-    # 1. Lowercase and strip accidental edge spaces
     clean_name = name.strip().lower()
-    
-    # 2. Replace inner spaces with underscores (e.g., 'sports cars' -> 'sports_cars')
     clean_name = re.sub(r'\s+', '_', clean_name)
-    
-    # 3. Remove weird special characters just in case (keep only letters, numbers, underscores)
     clean_name = re.sub(r'[^\w\s]', '', clean_name)
-    
-    # 4. Convert plural to singular (if it's already singular, it returns False, so we keep the clean_name)
     singular_name = p.singular_noun(clean_name)
-    if singular_name:
-        return singular_name
-        
+    return singular_name if singular_name else clean_name
+
+# --- NEW: Prevent URL 404s by cleaning the filename ---
+def sanitize_filename(filename: str) -> str:
+    """Removes spaces and special characters from uploaded files."""
+    clean_name = re.sub(r'\s+', '_', filename) # Replace spaces with underscores
+    clean_name = re.sub(r'[^\w\.\-]', '', clean_name) # Remove weird characters
     return clean_name
-# -------------------------------------
 
 @app.post("/api/upload")
 async def upload_new_images(files: List[UploadFile] = File(...), folder_name: str = Form(...)):
-    """Handles bulk uploading of multiple images at once."""
     uploaded_urls = []
-    
-    # Clean the folder name before doing anything else!
     standardized_folder = standardize_category_name(folder_name)
     
     try:
         for file in files:
-            temp_path = f"temp_uploads/{file.filename}"
+            safe_filename = sanitize_filename(file.filename)
+            temp_path = f"temp_uploads/{safe_filename}"
+            
             with open(temp_path, "wb") as buffer:
                 shutil.copyfileobj(file.file, buffer)
                 
-            # Upload to Cloudinary using the perfectly clean folder name
-            image_url = db.upload_image(temp_path, standardized_folder)
+            unique_filename = f"{uuid.uuid4()}_{safe_filename}"
+            image_url = db.save_image_locally(temp_path, unique_filename, standardized_folder)
             
-            img = Image.open(temp_path).convert('RGB')
-            vector = ai.encode_image(img)
+            # The new master function extracts EVERYTHING (All faces, all objects)
+            vectors_to_save = ai.process_image(temp_path, is_query=False)
             
-            image_id = str(uuid.uuid4())
-            db.add_vector(vector, image_url, image_id)
+            for vec_dict in vectors_to_save:
+                image_id = str(uuid.uuid4())
+                db.add_vector(vec_dict, image_url, image_id)
             
             os.remove(temp_path)
             uploaded_urls.append(image_url)
             
-        # Return the standardized name so the frontend knows what was actually saved
-        return {
-            "message": f"Successfully added {len(files)} images to category '{standardized_folder}'!", 
-            "urls": uploaded_urls
-        }
+        return {"message": "Success!", "urls": uploaded_urls}
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-# ... (Your /api/search endpoint stays exactly the same) ...
 @app.post("/api/search")
 async def search_database(file: UploadFile = File(...)):
     try:
-        temp_path = f"temp_uploads/query_{file.filename}"
+        safe_filename = sanitize_filename(file.filename)
+        temp_path = f"temp_uploads/query_{safe_filename}"
+        
         with open(temp_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
             
-        img = Image.open(temp_path).convert('RGB')
-        vector = ai.encode_image(img)
+        # The master function analyzes the query image
+        vectors_to_search = ai.process_image(temp_path, is_query=True)
         
-        results = db.search(vector, top_k=10)
+        all_results = []
+        for vec_dict in vectors_to_search:
+            results = db.search(vec_dict, top_k=10)
+            all_results.extend(results)
+            
         os.remove(temp_path)
         
-        return {"results": results}
+        # Deduplicate results (show the highest score if an image matched multiple times)
+        unique_results = {}
+        for r in all_results:
+            url = r["url"]
+            if url not in unique_results or r["score"] > unique_results[url]["score"]:
+                unique_results[url] = r
+                
+        final_results = sorted(unique_results.values(), key=lambda x: x["score"], reverse=True)
+        
+        return {"results": final_results[:10]}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     
 @app.get("/api/categories")
 async def get_categories():
     try:
-        # Ask Cloudinary for all the root folders
-        result = cloudinary.api.root_folders()
-        
-        # Extract just the names into a simple list
-        folders = [folder["name"] for folder in result.get("folders", [])]
-        
+        folders = [f.name for f in os.scandir("static/uploads") if f.is_dir()]
         return {"categories": folders}
     except Exception as e:
-        print(f"Error fetching categories: {e}")
         return {"categories": []}
