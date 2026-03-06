@@ -84,18 +84,19 @@ async def search_database(file: UploadFile = File(...)):
         with open(temp_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
             
-        # Extract Vectors
+        # THE FIX: Change 'ai.encode_image' to 'ai.process_image'
+        # This now returns a list of vectors (faces + objects) instead of just one
         vectors_to_search = ai.process_image(temp_path, is_query=True)
         
         all_results = []
         for vec_dict in vectors_to_search:
-            # Search Pinecone
+            # Search the dual-index system in Pinecone
             results = db.search(vec_dict, top_k=10)
             all_results.extend(results)
             
         os.remove(temp_path)
         
-        # Deduplicate results
+        # Deduplicate results (keep the best score if an image matches multiple things)
         unique_results = {}
         for r in all_results:
             url = r["url"]
@@ -106,6 +107,8 @@ async def search_database(file: UploadFile = File(...)):
         
         return {"results": final_results[:10]}
     except Exception as e:
+        # This will now give you much better error logs if something else fails
+        print(f"Search Error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
     
 @app.get("/api/categories")
