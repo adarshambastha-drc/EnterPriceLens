@@ -2,6 +2,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
 
+// --- PRODUCTION API URL ---
+// Change this to match your exact Hugging Face Space URL
+const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space"; 
+
 export default function App() {
   const [theme, setTheme] = useState('dark');
   const [activeTab, setActiveTab] = useState('home'); 
@@ -16,7 +20,6 @@ export default function App() {
   const [categories, setCategories] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   
-  // --- NEW: PROGRESS BAR STATES ---
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
 
@@ -33,10 +36,11 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  // Fetch Categories from Cloudinary via Hugging Face Backend
   useEffect(() => {
     const fetchCategories = async () => {
       try {
-        const res = await fetch("http://127.0.0.1:8000/api/categories");
+        const res = await fetch(`${API_BASE_URL}/api/categories`);
         const data = await res.json();
         if (data.categories && data.categories.length > 0) {
           setCategories(data.categories);
@@ -148,7 +152,7 @@ export default function App() {
     const formData = new FormData();
     formData.append("file", queryFile);
     try {
-      const res = await fetch("http://127.0.0.1:8000/api/search", { method: "POST", body: formData });
+      const res = await fetch(`${API_BASE_URL}/api/search`, { method: "POST", body: formData });
       if (!res.ok) {
         const errData = await res.json();
         throw new Error(errData.detail || "Server crashed during search.");
@@ -161,9 +165,6 @@ export default function App() {
     setIsSearching(false);
   };
 
-  // --- THE FIX: Real-time XHR Progress Bar ---
-  // --- THE FIX: Sequential Chunking for True Progress ---
-  // --- THE FIX: Sequential Chunking with Animation Pause ---
   const handleUpload = async () => {
     if (uploadFiles.length === 0 || !categoryName) return alert("Select files and a category name.");
     setIsUploading(true);
@@ -178,7 +179,7 @@ export default function App() {
         formData.append("files", uploadFiles[i]); 
         formData.append("folder_name", categoryName);
 
-        const res = await fetch("http://127.0.0.1:8000/api/upload", {
+        const res = await fetch(`${API_BASE_URL}/api/upload`, {
           method: "POST",
           body: formData,
         });
@@ -192,7 +193,6 @@ export default function App() {
         setUploadProgress(Math.round((processedCount / totalFiles) * 100));
       }
 
-      // THE FIX: Force the browser to wait 500ms so the 100% animation can visually finish playing!
       await new Promise(resolve => setTimeout(resolve, 500));
 
       alert(`Successfully vectorized & uploaded ${processedCount} images!`);
@@ -268,7 +268,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* --- NEW: CAPABILITIES & ROADMAP --- */}
             <div className="capabilities-section">
               <h2 className="tech-title">System Capabilities</h2>
               <div className="capabilities-grid">
@@ -285,7 +284,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* --- UPDATED: TECH STACK GRID WITH LOGOS --- */}
             <div className="tech-stack-section">
               <h2 className="tech-title">Powered By</h2>
               <div className="tech-grid">
@@ -496,8 +494,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* THE FIX: Smart 2-Phase Upload Progress Bar */}
-             {/* THE FIX: True Real-Time Progress Bar */}
               {isUploading ? (
                 <div className="progress-container mt-4">
                   <div className="progress-header">
@@ -505,7 +501,6 @@ export default function App() {
                     <span className="progress-percentage">{uploadProgress}%</span>
                   </div>
                   <div className="progress-bar-bg">
-                    {/* The bar now genuinely fills up as the loop completes! */}
                     <div 
                       className="progress-bar-fill" 
                       style={{ width: `${uploadProgress}%` }}

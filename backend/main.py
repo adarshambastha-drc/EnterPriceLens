@@ -1,16 +1,14 @@
-# main.py
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from typing import List
-from PIL import Image
 import os
 import shutil
 import uuid
 import re
 import inflect 
+import cloudinary.api
 from src.models import AIModelManager
-from src.local_db import LocalDB
+from src.cloud_db import CloudDB # <-- CHANGED: Swapped LocalDB for CloudDB
 
 app = FastAPI()
 
@@ -22,12 +20,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-os.makedirs("static/uploads", exist_ok=True)
-app.mount("/static", StaticFiles(directory="static"), name="static")
+# REMOVED: Static file mounting (Images are hosted on Cloudinary now)
 
-print("Loading AI Models and Offline DB...")
+print("Loading AI Models and Cloud DB...")
 ai = AIModelManager()
-db = LocalDB()
+db = CloudDB() # <-- CHANGED: Initialize CloudDB
 p = inflect.engine() 
 print("Ready!")
 
@@ -40,11 +37,10 @@ def standardize_category_name(name: str) -> str:
     singular_name = p.singular_noun(clean_name)
     return singular_name if singular_name else clean_name
 
-# --- NEW: Prevent URL 404s by cleaning the filename ---
 def sanitize_filename(filename: str) -> str:
     """Removes spaces and special characters from uploaded files."""
-    clean_name = re.sub(r'\s+', '_', filename) # Replace spaces with underscores
-    clean_name = re.sub(r'[^\w\.\-]', '', clean_name) # Remove weird characters
+    clean_name = re.sub(r'\s+', '_', filename)
+    clean_name = re.sub(r'[^\w\.\-]', '', clean_name)
     return clean_name
 
 @app.post("/api/upload")
@@ -60,12 +56,13 @@ async def upload_new_images(files: List[UploadFile] = File(...), folder_name: st
             with open(temp_path, "wb") as buffer:
                 shutil.copyfileobj(file.file, buffer)
                 
-            unique_filename = f"{uuid.uuid4()}_{safe_filename}"
-            image_url = db.save_image_locally(temp_path, unique_filename, standardized_folder)
+            # CHANGED: Upload image to Cloudinary instead of local folder
+            image_url = db.upload_image(temp_path, standardized_folder)
             
-            # The new master function extracts EVERYTHING (All faces, all objects)
+            # Extract Vectors (Two-Lane Architecture)
             vectors_to_save = ai.process_image(temp_path, is_query=False)
             
+            # Save vectors to Pinecone
             for vec_dict in vectors_to_save:
                 image_id = str(uuid.uuid4())
                 db.add_vector(vec_dict, image_url, image_id)
@@ -87,17 +84,18 @@ async def search_database(file: UploadFile = File(...)):
         with open(temp_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
             
-        # The master function analyzes the query image
+        # Extract Vectors
         vectors_to_search = ai.process_image(temp_path, is_query=True)
         
         all_results = []
         for vec_dict in vectors_to_search:
+            # Search Pinecone
             results = db.search(vec_dict, top_k=10)
             all_results.extend(results)
             
         os.remove(temp_path)
         
-        # Deduplicate results (show the highest score if an image matched multiple times)
+        # Deduplicate results
         unique_results = {}
         for r in all_results:
             url = r["url"]
@@ -113,7 +111,10 @@ async def search_database(file: UploadFile = File(...)):
 @app.get("/api/categories")
 async def get_categories():
     try:
-        folders = [f.name for f in os.scandir("static/uploads") if f.is_dir()]
+        # CHANGED: Ask Cloudinary for folders instead of reading local disk
+        result = cloudinary.api.root_folders()
+        folders = [folder["name"] for folder in result.get("folders", [])]
         return {"categories": folders}
     except Exception as e:
+        print(f"Error fetching categories from Cloudinary: {e}")
         return {"categories": []}
