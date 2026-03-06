@@ -602,7 +602,7 @@ body {
   margin: 0 0 20px 0;
   letter-spacing: -1px;
   background: linear-gradient(135deg, var(--text-main), var(--primary));
-  -webkit-background-clip: text;
+  /* -webkit-background-clip: text; */
   -webkit-text-fill-color: transparent;
 }
 
