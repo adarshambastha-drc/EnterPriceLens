@@ -40,3 +40,50 @@ dist/
 Thumbs.db
 
 .vscode/
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+static/uploads
+faces_dataset
+faces_dataset_test_images
+backend/static/*
+local_faces.index
+local_meta.json
+local_objects.index
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Ignore upload folders
+static/uploads/
+
+# Ignore datasets outside project
+../faces_dataset/
+../faces_dataset_test_images/
+
+# Ignore notebook
+../test.ipynb
+backend/static/uploads/*
+# notebooks
+*.ipynb
+backend/local_faces.index
+backend/local_meta.json
+backend/local_objects.index
