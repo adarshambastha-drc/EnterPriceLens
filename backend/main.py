@@ -52,17 +52,14 @@ async def upload_new_images(files: List[UploadFile] = File(...), folder_name: st
         for file in files:
             safe_filename = sanitize_filename(file.filename)
             temp_path = f"temp_uploads/{safe_filename}"
-            
             with open(temp_path, "wb") as buffer:
                 shutil.copyfileobj(file.file, buffer)
                 
-            # CHANGED: Upload image to Cloudinary instead of local folder
             image_url = db.upload_image(temp_path, standardized_folder)
             
-            # Extract Vectors (Two-Lane Architecture)
+            # THE FIX: Use 'process_image' instead of 'encode_image'
             vectors_to_save = ai.process_image(temp_path, is_query=False)
             
-            # Save vectors to Pinecone
             for vec_dict in vectors_to_save:
                 image_id = str(uuid.uuid4())
                 db.add_vector(vec_dict, image_url, image_id)
@@ -71,7 +68,6 @@ async def upload_new_images(files: List[UploadFile] = File(...), folder_name: st
             uploaded_urls.append(image_url)
             
         return {"message": "Success!", "urls": uploaded_urls}
-        
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -80,23 +76,19 @@ async def search_database(file: UploadFile = File(...)):
     try:
         safe_filename = sanitize_filename(file.filename)
         temp_path = f"temp_uploads/query_{safe_filename}"
-        
         with open(temp_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
             
-        # THE FIX: Change 'ai.encode_image' to 'ai.process_image'
-        # This now returns a list of vectors (faces + objects) instead of just one
+        # THE FIX: Use 'process_image' instead of 'encode_image'
         vectors_to_search = ai.process_image(temp_path, is_query=True)
         
         all_results = []
         for vec_dict in vectors_to_search:
-            # Search the dual-index system in Pinecone
             results = db.search(vec_dict, top_k=10)
             all_results.extend(results)
             
         os.remove(temp_path)
         
-        # Deduplicate results (keep the best score if an image matches multiple things)
         unique_results = {}
         for r in all_results:
             url = r["url"]
@@ -104,11 +96,46 @@ async def search_database(file: UploadFile = File(...)):
                 unique_results[url] = r
                 
         final_results = sorted(unique_results.values(), key=lambda x: x["score"], reverse=True)
+        return {"results": final_results[:10]}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/search")
+async def search_database(file: UploadFile = File(...)):
+    try:
+        # Sanitize filename to prevent URL errors
+        safe_filename = sanitize_filename(file.filename)
+        temp_path = f"temp_uploads/query_{safe_filename}"
+        
+        with open(temp_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+            
+        # THE FIX: Use 'process_image' instead of 'encode_image'
+        # This scans for both faces (GhostFaceNet) and objects (SigLIP + DINOv2)
+        vectors_to_search = ai.process_image(temp_path, is_query=True)
+        
+        all_results = []
+        for vec_dict in vectors_to_search:
+            # Search both Pinecone indexes based on the detected type
+            results = db.search(vec_dict, top_k=10)
+            all_results.extend(results)
+            
+        os.remove(temp_path)
+        
+        # Deduplicate results: if an image matches multiple things, keep the highest score
+        unique_results = {}
+        for r in all_results:
+            url = r["url"]
+            if url not in unique_results or r["score"] > unique_results[url]["score"]:
+                unique_results[url] = r
+                
+        # Sort final list by similarity score
+        final_results = sorted(unique_results.values(), key=lambda x: x["score"], reverse=True)
         
         return {"results": final_results[:10]}
     except Exception as e:
-        # This will now give you much better error logs if something else fails
-        print(f"Search Error: {str(e)}")
+        # Improved error logging for production debugging
+        print(f"Production Search Error: {str(e)}") 
         raise HTTPException(status_code=500, detail=str(e))
     
 @app.get("/api/categories")
