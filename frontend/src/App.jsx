@@ -29,6 +29,9 @@ export default function App() {
   const [uploadPreviews, setUploadPreviews] = useState([]);
   const [zoomScale, setZoomScale] = useState(1);
 
+  // --- NEW: Fast Mode Toggle State ---
+  const [detectFaces, setDetectFaces] = useState(true);
+
   const searchInputRef = useRef(null);
   const uploadInputRef = useRef(null);
 
@@ -149,8 +152,12 @@ export default function App() {
   const handleSearch = async () => {
     if (!queryFile) return alert("Please select an image to search.");
     setIsSearching(true);
+    
+    // --- UPDATED: Passing the Fast Mode setting to the backend ---
     const formData = new FormData();
     formData.append("file", queryFile);
+    formData.append("detect_faces", detectFaces); 
+    
     try {
       const res = await fetch(`${API_BASE_URL}/api/search`, { method: "POST", body: formData });
       if (!res.ok) {
@@ -175,9 +182,11 @@ export default function App() {
 
     try {
       for (let i = 0; i < totalFiles; i++) {
+        // --- UPDATED: Passing the Fast Mode setting to the backend for every file ---
         const formData = new FormData();
         formData.append("files", uploadFiles[i]); 
         formData.append("folder_name", categoryName);
+        formData.append("detect_faces", detectFaces); 
 
         const res = await fetch(`${API_BASE_URL}/api/upload`, {
           method: "POST",
@@ -373,6 +382,20 @@ export default function App() {
                   />
                 </div>
 
+                {/* --- NEW: Fast Mode Toggle for Search --- */}
+                <div className="toggle-container" style={{ marginBottom: "15px", display: "flex", alignItems: "center", gap: "10px" }}>
+                  <input 
+                    type="checkbox" 
+                    id="searchFaceToggle"
+                    checked={detectFaces} 
+                    onChange={(e) => setDetectFaces(e.target.checked)} 
+                    style={{ width: "18px", height: "18px", accentColor: "var(--primary)", cursor: "pointer" }}
+                  />
+                  <label htmlFor="searchFaceToggle" style={{ fontSize: "0.95rem", color: "var(--text-main)", cursor: "pointer", fontWeight: "600" }}>
+                    Enable Facial Recognition (Slower)
+                  </label>
+                </div>
+
                 <button className="btn btn-primary btn-large w-full mt-4" onClick={handleSearch} disabled={isSearching}>
                   {isSearching ? "Searching Space..." : "Execute Search"}
                 </button>
@@ -492,6 +515,20 @@ export default function App() {
                     <input type="file" multiple ref={uploadInputRef} style={{ display: 'none' }} onChange={handleUploadChange} accept="image/*" />
                   </div>
                 </div>
+              </div>
+
+              {/* --- NEW: Fast Mode Toggle for Upload --- */}
+              <div className="toggle-container" style={{ marginTop: "20px", marginBottom: "15px", display: "flex", alignItems: "center", gap: "10px", justifyContent: "center" }}>
+                <input 
+                  type="checkbox" 
+                  id="uploadFaceToggle"
+                  checked={detectFaces} 
+                  onChange={(e) => setDetectFaces(e.target.checked)} 
+                  style={{ width: "18px", height: "18px", accentColor: "var(--success)", cursor: "pointer" }}
+                />
+                <label htmlFor="uploadFaceToggle" style={{ fontSize: "0.95rem", color: "var(--text-main)", cursor: "pointer", fontWeight: "600" }}>
+                  Enable Facial Recognition (Slower)
+                </label>
               </div>
 
               {isUploading ? (
