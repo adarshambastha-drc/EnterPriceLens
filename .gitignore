@@ -87,3 +87,5 @@ backend/static/uploads/*
 backend/local_faces.index
 backend/local_meta.json
 backend/local_objects.index
+backend/saved_images/
+backend/src/local_db.py
