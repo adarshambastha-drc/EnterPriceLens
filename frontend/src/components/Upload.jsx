@@ -66,7 +66,10 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
         fd.append("user_pinecone_key", pineconeKey||"");
         fd.append("user_cloudinary_url", cloudinarySecret||"");
         const res = await fetch(`${API_BASE_URL}/api/upload`, { method:"POST", body:fd });
-        if (!res.ok) throw new Error("Upload failed.");
+        if (!res.ok) {
+          const e = await res.json();
+          throw new Error(e.detail || "Upload failed.");
+        }
         done++;
         setUploadProgress(Math.round((done/uploadFiles.length)*100));
       }
