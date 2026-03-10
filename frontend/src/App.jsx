@@ -10,13 +10,8 @@ import Settings from './components/Settings';
 import Blog     from './components/Blog';
 
 const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
-
-// ── Guest credentials (hardcoded — YOUR Cloudinary + Pinecone) ───
-// Guests use these. Logged-in users override with their own keys from Supabase.
-// These are WRITE to YOUR demo cloud only — never expose a logged-in user's keys.
-const GUEST_CLOUDINARY_URL = ""; // e.g. "cloudinary://KEY:SECRET@CLOUD_NAME"
-const GUEST_PINECONE_KEY   = ""; // e.g. "pcsk_..."
-// ─────────────────────────────────────────────────────────────────
+// Guest keys live ONLY on the HF Space backend as env vars (never in the browser).
+// Frontend sends empty strings for guests — backend fills in from env vars.
 
 /* ── tiny sound engine ───────────────────────────────────────── */
 const snd = (() => {
@@ -95,11 +90,11 @@ export default function App() {
   const [categories,       setCategories]       = useState([]);
 
   // These are the ACTIVE keys used for all API calls.
-  // For guests  → always GUEST_CLOUDINARY_URL / GUEST_PINECONE_KEY (hardcoded above)
+  // '' = guest mode — backend uses HF Space DEFAULT_* env vars
   // For PRO users → their own keys loaded from Supabase
   // These are NEVER leaked to each other — see the session useEffect below.
-  const [pineconeKey,      setPineconeKey]      = useState(GUEST_PINECONE_KEY);
-  const [cloudinarySecret, setCloudinarySecret] = useState(GUEST_CLOUDINARY_URL);
+  const [pineconeKey,      setPineconeKey]      = useState('');
+  const [cloudinarySecret, setCloudinarySecret] = useState('');
 
   const [selectedImageUrl, setSelectedImageUrl] = useState(null);
   const [zoomScale,        setZoomScale]        = useState(1);
@@ -125,10 +120,13 @@ export default function App() {
         showToast(`👋 Welcome back, ${name}!`, 'welcome');
       }
       if (event === 'SIGNED_OUT') {
-        // Immediately fall back to guest keys — no stale PRO keys linger
-        setPineconeKey(GUEST_PINECONE_KEY);
-        setCloudinarySecret(GUEST_CLOUDINARY_URL);
-        setCategories([]);
+        // Clear PRO keys synchronously — cloudinarySecret becoming ''
+        // will trigger the useEffect above which re-fetches guest folders
+        setPineconeKey('');
+        setCloudinarySecret('');
+        // Note: do NOT call setCategories([]) here — the useEffect on
+        // cloudinarySecret will fire fetchCategories('') and repopulate
+        // with the guest/demo folders from the backend's DEFAULT_CLOUDINARY_URL
       }
     });
     return () => subscription.unsubscribe();
@@ -145,32 +143,37 @@ export default function App() {
         .then(({ data }) => {
           // If user has saved keys → use them. Otherwise fall back to guest keys
           // so they can still browse the demo data while they set up their own.
-          setPineconeKey(data?.pinecone_key      || GUEST_PINECONE_KEY);
-          setCloudinarySecret(data?.cloudinary_secret || GUEST_CLOUDINARY_URL);
+          setPineconeKey(data?.pinecone_key || '');
+          setCloudinarySecret(data?.cloudinary_secret || '');
         });
     } else {
-      // Not logged in → always hardcoded guest keys, zero chance of PRO key leak
-      setPineconeKey(GUEST_PINECONE_KEY);
-      setCloudinarySecret(GUEST_CLOUDINARY_URL);
-      setCategories([]);
+      // Not logged in → empty strings, backend uses DEFAULT_* env vars for guest
+      // Setting cloudinarySecret to '' triggers fetchCategories('') via useEffect
+      // which repopulates categories with demo/guest folders
+      setPineconeKey('');
+      setCloudinarySecret('');
     }
   }, [session]);
 
-  // ── Fetch categories whenever the active cloudinary URL changes ──
-  // Takes the URL as an explicit arg to avoid stale closure reads.
+  // ── Fetch categories ─────────────────────────────────────────
+  // Always calls the backend — even with empty URL (guest mode).
+  // Backend uses DEFAULT_CLOUDINARY_URL env var when url is empty → shows demo folders.
+  // PRO users send their own URL → shows their own folders.
+  // Takes explicit cldUrl arg to avoid stale closure reads.
   const fetchCategories = async (cldUrl) => {
-    const url = cldUrl ?? cloudinarySecret;
-    if (!url) { setCategories([]); return; }
+    const url = (cldUrl !== undefined ? cldUrl : cloudinarySecret) || '';
     try {
       const fd = new FormData();
-      fd.append("user_cloudinary_url", url);
-      const res = await fetch(`${API_BASE_URL}/api/categories`, { method: "POST", body: fd });
-      if (res.ok) { const d = await res.json(); if (d.categories) setCategories(d.categories); }
+      fd.append("user_cloudinary_url", url);   // empty string for guests — backend handles it
+      const res = await fetch(`${API_BASE_URL}/api/categories`, { method: 'POST', body: fd });
+      if (res.ok) { const d = await res.json(); setCategories(d.categories || []); }
     } catch {}
   };
 
-  // Re-fetch folders whenever the active cloudinary URL switches
-  // (covers guest load, PRO login, PRO logout back to guest, key update in Settings)
+  // Re-fetch whenever cloudinarySecret changes:
+  // • App load ('' → guest folders from DEFAULT_CLOUDINARY_URL)
+  // • PRO login ('' → user's own URL → their folders)
+  // • PRO logout (user's URL → '' → back to guest folders)
   useEffect(() => {
     fetchCategories(cloudinarySecret);
   }, [cloudinarySecret]);
@@ -272,7 +275,7 @@ export default function App() {
                   || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
                 alt="avatar"
               />
-              <button className="nav-signout-btn" onClick={() => { snd.soft(); setPineconeKey(GUEST_PINECONE_KEY); setCloudinarySecret(GUEST_CLOUDINARY_URL); setCategories([]); supabase.auth.signOut(); setActiveTab('home'); showToast('👋 See you soon! Come back anytime.', 'bye'); }}>
+              <button className="nav-signout-btn" onClick={() => { snd.soft(); setPineconeKey(''); setCloudinarySecret(''); supabase.auth.signOut(); setActiveTab('home'); showToast('👋 See you soon! Come back anytime.', 'bye'); }}>
                 Sign out
               </button>
             </div>
