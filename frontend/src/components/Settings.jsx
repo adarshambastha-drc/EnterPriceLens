@@ -2,85 +2,120 @@ import React, { useState } from 'react';
 import { supabase } from '../supabaseClient';
 
 export default function Settings({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret }) {
-  const [isSavingConfig, setIsSavingConfig] = useState(false);
-  const [showPinecone, setShowPinecone] = useState(false);
-  const [showCloudinary, setShowCloudinary] = useState(false);
+  const [isSaving,        setIsSaving]       = useState(false);
+  const [showPinecone,    setShowPinecone]    = useState(false);
+  const [showCloudinary,  setShowCloudinary]  = useState(false);
+  const [savedMsg,        setSavedMsg]        = useState('');
 
-  const handleSaveConfig = async () => {
+  const handleSave = async () => {
     if (!session) return;
-    setIsSavingConfig(true);
-
+    setIsSaving(true); setSavedMsg('');
     try {
-      const formData = new FormData();
-      formData.append("pinecone_key", pineconeKey);
-      formData.append("cloudinary_url", cloudinarySecret);
-
-      const verifyRes = await fetch(`${API_BASE_URL}/api/verify-keys`, { method: "POST", body: formData });
+      const fd = new FormData();
+      fd.append("pinecone_key", pineconeKey);
+      fd.append("cloudinary_url", cloudinarySecret);
+      const verifyRes = await fetch(`${API_BASE_URL}/api/verify-keys`, { method:"POST", body:fd });
       if (!verifyRes.ok) {
-        const errData = await verifyRes.json();
-        throw new Error(errData.detail || "Wrong keys! Please check the APIs.");
+        const e = await verifyRes.json();
+        throw new Error(e.detail || "Keys verification failed. Please check your API keys.");
       }
-
-      const { error } = await supabase.from('user_settings').upsert({ 
-        user_id: session.user.id, 
-        pinecone_key: pineconeKey, 
+      const { error } = await supabase.from('user_settings').upsert({
+        user_id: session.user.id,
+        pinecone_key: pineconeKey,
         cloudinary_secret: cloudinarySecret,
         updated_at: new Date()
       });
-
       if (error) throw error;
-      alert("✅ Welcome to your private space! Your keys are verified and your vector indexes are ready.");
+      setSavedMsg('✅ Keys verified and indexes are ready!');
     } catch (err) {
-      alert("❌ " + err.message);
+      setSavedMsg('❌ ' + err.message);
     }
-    setIsSavingConfig(false);
+    setIsSaving(false);
   };
 
   return (
-    <div className="upload-view-center animate-fade-in">
-      <div className="glass-panel upload-card" style={{textAlign:'left'}}>
-        <h2 className="section-title">Developer Settings</h2>
-        <p className="section-desc">Override system defaults with your own cloud credentials.</p>
-        
-        <div className="settings-grid mt-4">
-          <div style={{ marginBottom: '20px' }}>
-            <label className="input-label" style={{display: 'flex', justifyContent: 'space-between', marginBottom: '8px'}}>
-              <span>Pinecone API Key</span>
-              <a href="https://app.pinecone.io/" target="_blank" rel="noreferrer" style={{color: 'var(--primary)', fontSize: '0.85rem', textDecoration: 'none'}}>Get API Key ↗</a>
-            </label>
-            <div style={{ position: 'relative' }}>
-              <input 
-                type={showPinecone ? "text" : "password"} className="text-input" 
-                placeholder="pc_sk_..." value={pineconeKey} onChange={(e) => setPineconeKey(e.target.value)}
-                style={{ width: '100%', paddingRight: '45px' }} 
+    <div className="center-wrap page-fade">
+      <div className="center-card">
+        <div className="glass-card">
+          {/* Header */}
+          <div style={{marginBottom:'32px'}}>
+            <span className="section-eyebrow">// configuration</span>
+            <h2 className="section-h2">Developer <span>Settings</span></h2>
+            <p className="section-sub">Override system defaults with your own cloud credentials. Your keys are stored securely and never shared.</p>
+          </div>
+
+          {/* User info */}
+          {session && (
+            <div className="settings-user-row">
+              <img
+                className="settings-avatar"
+                src={session.user.user_metadata?.avatar_url
+                  || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
+                alt="avatar"
               />
-              <button type="button" onClick={() => setShowPinecone(!showPinecone)} style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
+              <div>
+                <div className="settings-user-name">{session.user.user_metadata?.full_name || session.user.email}</div>
+                <div className="settings-user-email">{session.user.email}</div>
+              </div>
+            </div>
+          )}
+
+          <div className="settings-divider" />
+
+          {/* Pinecone */}
+          <div className="settings-field">
+            <div className="field-label-row">
+              <label className="field-label">Pinecone API Key</label>
+              <a className="settings-link" href="https://app.pinecone.io/" target="_blank" rel="noreferrer">Get API Key ↗</a>
+            </div>
+            <div className="field-password-wrap">
+              <input
+                type={showPinecone ? "text" : "password"}
+                className="field-input"
+                placeholder="pc_sk_..."
+                value={pineconeKey}
+                onChange={(e) => setPineconeKey(e.target.value)}
+                style={{paddingRight:'44px'}}
+              />
+              <button type="button" className="field-eye-btn" onClick={() => setShowPinecone(s=>!s)}>
                 {showPinecone ? "👁️" : "🙈"}
               </button>
             </div>
+            <p className="settings-hint">Your Pinecone serverless API key for vector storage and ANN queries.</p>
           </div>
 
-          <div style={{ marginBottom: '20px' }}>
-            <label className="input-label" style={{display: 'flex', justifyContent: 'space-between', marginBottom: '8px'}}>
-              <span>Cloudinary Environment URL</span>
-              <a href="https://cloudinary.com/console" target="_blank" rel="noreferrer" style={{color: 'var(--primary)', fontSize: '0.85rem', textDecoration: 'none'}}>Get API URL ↗</a>
-            </label>
-            <div style={{ position: 'relative' }}>
-              <input 
-                type={showCloudinary ? "text" : "password"} className="text-input" 
-                placeholder="cloudinary://API_KEY:API_SECRET@CLOUD_NAME" value={cloudinarySecret} onChange={(e) => setCloudinarySecret(e.target.value)}
-                style={{ width: '100%', paddingRight: '45px' }} 
+          {/* Cloudinary */}
+          <div className="settings-field">
+            <div className="field-label-row">
+              <label className="field-label">Cloudinary Environment URL</label>
+              <a className="settings-link" href="https://cloudinary.com/console" target="_blank" rel="noreferrer">Get API URL ↗</a>
+            </div>
+            <div className="field-password-wrap">
+              <input
+                type={showCloudinary ? "text" : "password"}
+                className="field-input"
+                placeholder="cloudinary://API_KEY:API_SECRET@CLOUD_NAME"
+                value={cloudinarySecret}
+                onChange={(e) => setCloudinarySecret(e.target.value)}
+                style={{paddingRight:'44px'}}
               />
-              <button type="button" onClick={() => setShowCloudinary(!showCloudinary)} style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
+              <button type="button" className="field-eye-btn" onClick={() => setShowCloudinary(s=>!s)}>
                 {showCloudinary ? "👁️" : "🙈"}
               </button>
             </div>
+            <p className="settings-hint">Your Cloudinary environment URL for CDN image storage and delivery.</p>
           </div>
+
+          {savedMsg && (
+            <div className={`settings-msg ${savedMsg.startsWith('✅') ? 'settings-msg-ok' : 'settings-msg-err'}`}>
+              {savedMsg}
+            </div>
+          )}
+
+          <button className="btn-primary" onClick={handleSave} disabled={isSaving}>
+            {isSaving ? '⏳ Verifying Keys & Building Indexes…' : '🔑 Verify & Save Configuration'}
+          </button>
         </div>
-        
-        <button className="btn btn-primary btn-large w-full mt-2" onClick={handleSaveConfig} disabled={isSavingConfig}>
-          {isSavingConfig ? "Verifying Keys & Building Indexes..." : "Verify & Save Configuration"}
-        </button>
       </div>
     </div>
   );

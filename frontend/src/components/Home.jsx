@@ -1,19 +1,16 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import ReactDOM from 'react-dom';
 import './Home.css';
+import { ALL_BLOGS } from './Blog';
 
-/* ─────────────────────────────────────────────────────────────────
-   useReveal — attaches an IntersectionObserver to a ref.
-   When element enters viewport, adds class "is-visible".
-   `delay` optional extra CSS delay (ms) for staggered children.
-───────────────────────────────────────────────────────────────── */
-function useReveal(options = {}) {
+/* ─── Scroll reveal hook ──────────────────────────────────────── */
+function useReveal(threshold = 0.1) {
   const ref = useRef(null);
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    const el = ref.current; if (!el) return;
     const obs = new IntersectionObserver(
-      ([entry]) => { if (entry.isIntersecting) { el.classList.add('is-visible'); obs.unobserve(el); } },
-      { threshold: 0.12, ...options }
+      ([e]) => { if (e.isIntersecting) { el.classList.add('is-visible'); obs.unobserve(el); } },
+      { threshold }
     );
     obs.observe(el);
     return () => obs.disconnect();
@@ -21,31 +18,41 @@ function useReveal(options = {}) {
   return ref;
 }
 
-/* ── Arrow SVG ───────────────────────────────────────────────── */
+/* ─── Sound engine ────────────────────────────────────────────── */
+const snd = (() => {
+  let ctx = null;
+  const getCtx = () => { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); return ctx; };
+  const play = (f, type='sine', dur=0.08, vol=0.15) => {
+    try {
+      const c=getCtx(), o=c.createOscillator(), g=c.createGain();
+      o.connect(g); g.connect(c.destination); o.type=type;
+      o.frequency.setValueAtTime(f,c.currentTime);
+      o.frequency.exponentialRampToValueAtTime(f*0.84,c.currentTime+dur);
+      g.gain.setValueAtTime(0,c.currentTime);
+      g.gain.linearRampToValueAtTime(vol,c.currentTime+0.005);
+      g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+dur);
+      o.start(c.currentTime); o.stop(c.currentTime+dur+0.02);
+    } catch {}
+  };
+  return {
+    hover:    ()=>play(660,'sine',0.04,0.055),
+    click:    ()=>play(440,'triangle',0.07,0.14),
+    blogHov:  ()=>play(780,'sine',0.035,0.048),
+  };
+})();
+
+/* ─── Arrow SVG ───────────────────────────────────────────────── */
 const Arrow = () => (
-  <svg viewBox="0 0 28 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <svg viewBox="0 0 28 18" fill="none">
     <path d="M0 9H24M24 9L17 2M24 9L17 16" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="arrow-path"/>
   </svg>
 );
 
-/* ── Data ────────────────────────────────────────────────────── */
-const BLOGS = [
-  { emoji:'🦊', tag:'Architecture',  title:'Why We Split Face & Object Detection Into Two Separate AI Lanes', excerpt:"Most search engines shove everything into one embedding model. We found out the hard way why that's a terrible idea for biometric data.", date:'Mar 4, 2025', read:'8 min read' },
-  { emoji:'🐙', tag:'Deep Dive',     title:'GhostFaceNet vs ArcFace: The 512-D Showdown', excerpt:'We benchmarked both extensively on our dataset. The results surprised us.', date:'Feb 18, 2025', read:'5 min read' },
-  { emoji:'🦜', tag:'Infrastructure',title:'Migrating from FAISS to Pinecone in Production', excerpt:'Zero downtime, 2x query speed, and we only broke things twice.', date:'Jan 30, 2025', read:'6 min read' },
-];
-const SOCIALS = [
-  { cls:'github',   icon:'🐙', platform:'GitHub',    handle:'@adarsh-dev',     href:'#' },
-  { cls:'twitter',  icon:'🐦', platform:'Twitter/X', handle:'@adarsh_builds',  href:'#' },
-  { cls:'linkedin', icon:'💼', platform:'LinkedIn',  handle:'in/adarsh-dev',   href:'#' },
-  { cls:'email',    icon:'✉️',  platform:'Email',     handle:'adarsh@lens.dev', href:'#' },
-];
-
-/* ── Pipeline steps ──────────────────────────────────────────── */
+/* ─── Data ────────────────────────────────────────────────────── */
 const STEPS_LEFT = [
   { color:'color-lime',  icon:'🖼️', name:'Input Image',  sub:'jpg · png · webp' },
-  { color:'color-sky',   icon:'☁️', name:'Cloudinary',    sub:'CDN + Transform'  },
-  { color:'color-coral', icon:'🧠', name:'Smart Router',  sub:'RetinaFace detect' },
+  { color:'color-sky',   icon:'☁️',  name:'Cloudinary',   sub:'CDN + Transform'  },
+  { color:'color-coral', icon:'🧠',  name:'Smart Router', sub:'RetinaFace detect' },
 ];
 const STEPS_BRANCH = [
   { color:'color-pink', icon:'👤', name:'Face Lane',   sub:'GhostFaceNet 512-D' },
@@ -56,62 +63,144 @@ const STEPS_RIGHT = [
   { color:'color-yellow', icon:'✨', name:'Results',   sub:'Top-K matches'   },
 ];
 
-/* ══════════════════════════════════════════════════════════════ */
-export default function Home() {
-  const [dark, setDark] = useState(() => {
-    try { return localStorage.getItem('el-theme') === 'dark'; } catch { return false; }
-  });
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-    try { localStorage.setItem('el-theme', dark ? 'dark' : 'light'); } catch {}
-  }, [dark]);
+const FEATURED_BLOGS = [
+  {
+    id:1, emoji:'🦊', tag:'Architecture', tagColor:'#927000',
+    thumbBg:'linear-gradient(135deg,rgba(255,213,0,0.18),rgba(255,213,0,0.36))',
+    title:'Why We Split Face & Object Detection Into Two Separate AI Lanes',
+    excerpt:"Most search engines shove everything into one embedding model. We found out the hard way why that's a terrible idea for biometric data.",
+    date:'Mar 4, 2025', read:'8 min read',
+  },
+  {
+    id:2, emoji:'🐙', tag:'Deep Dive', tagColor:'#ff5533',
+    thumbBg:'linear-gradient(135deg,rgba(255,85,51,0.12),rgba(255,85,51,0.25))',
+    title:'GhostFaceNet vs ArcFace: The 512-D Showdown',
+    excerpt:'We benchmarked both extensively on our dataset. The results surprised us.',
+    date:'Feb 18, 2025', read:'5 min read',
+  },
+  {
+    id:3, emoji:'🦜', tag:'Infrastructure', tagColor:'#2a84ff',
+    thumbBg:'linear-gradient(135deg,rgba(42,132,255,0.12),rgba(42,132,255,0.25))',
+    title:'Migrating from FAISS to Pinecone in Production',
+    excerpt:'Zero downtime, 2x query speed, and we only broke things twice.',
+    date:'Jan 30, 2025', read:'6 min read',
+  },
+];
 
-  /* per-section reveal refs */
-  const heroRef      = useReveal();
-  const archTitleRef = useReveal();
-  const pipelineRef  = useReveal();
-  const capRef       = useReveal();
-  const techRef      = useReveal();
-  const blogTitleRef = useReveal();
-  const blogGridRef  = useReveal();
-  const socialRef    = useReveal();
-  const footerRef    = useReveal();
+const SOCIALS = [
+  { cls:'github',     icon:'🐙', platform:'GitHub',       handle:'Adarsh-Works-In-Data',    href:'https://github.com/Adarsh-Works-In-Data' },
+  { cls:'huggingface',icon:'🤗', platform:'Hugging Face', handle:'adarsh-worksindata',       href:'https://huggingface.co/adarsh-worksindata' },
+  { cls:'linkedin',   icon:'💼', platform:'LinkedIn',     handle:'adarsh-ambastha',          href:'https://www.linkedin.com/in/adarsh-ambastha-05b2601a6/' },
+  { cls:'email',      icon:'✉️',  platform:'Email',        handle:'adarshworksindata@gmail.com', href:'mailto:adarshworksindata@gmail.com' },
+];
+
+/* ═══════════════════════════════════════════════════════════════
+   HOME BLOG MODAL
+   — Proper scroll lock: only the modal content scrolls, never
+     the page behind it. Opens centred in viewport always.
+═══════════════════════════════════════════════════════════════ */
+function HomeBlogModal({ post, onClose }) {
+  useEffect(() => {
+    if (!post) return;
+    const y = window.scrollY;
+    document.body.style.position  = 'fixed';
+    document.body.style.top       = `-${y}px`;
+    document.body.style.width     = '100%';
+    document.body.style.overflowY = 'scroll';
+    const esc = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('keydown', esc);
+      document.body.style.position  = '';
+      document.body.style.top       = '';
+      document.body.style.width     = '';
+      document.body.style.overflowY = '';
+      window.scrollTo(0, y);
+    };
+  }, [post]);
+
+  if (!post) return null;
+
+  // Portal into document.body — guaranteed to cover full viewport
+  return ReactDOM.createPortal(
+    <div
+      className="hbm-overlay open"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="hbm-modal" onClick={e => e.stopPropagation()}>
+        <div className="hbm-hero" style={{ background: post.thumbBg }}>
+          <span className="hbm-emoji">{post.emoji}</span>
+          <button className="hbm-close" onClick={onClose}>✕</button>
+        </div>
+        <div className="hbm-body">
+          <span className="hbm-tag" style={post.tagStyle}>{post.tag}</span>
+          <h2 className="hbm-title">{post.title}</h2>
+          <div className="hbm-meta">
+            <span>📅 {post.date}</span>
+            <span>⏱ {post.read}</span>
+          </div>
+          <div className="hbm-content" dangerouslySetInnerHTML={{ __html: post.content }} />
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   HOME PAGE
+═══════════════════════════════════════════════════════════════ */
+export default function Home({ onNavigate }) {
+  const [activeBlog, setActiveBlog] = useState(null);
+
+  /* reveal refs */
+  const archTitleRef = useReveal(0.1);
+  const pipelineRef  = useReveal(0.06);
+  const capRef       = useReveal(0.08);
+  const techRef      = useReveal(0.08);
+  const blogTitleRef = useReveal(0.1);
+  const blogGridRef  = useReveal(0.06);
+  const socialRef    = useReveal(0.08);
+  const footerRef    = useReveal(0.04);
 
   return (
     <div className="home-view animate-fade-in">
 
-      {/* ── THEME TOGGLE ───────────────────────────────────────── */}
-      <button className="theme-toggle" onClick={() => setDark(d => !d)}
-        aria-label="Toggle dark mode">
-        <span className="toggle-track">
-          <span className="toggle-thumb">{dark ? '🌙' : '☀️'}</span>
-        </span>
-        <span className="toggle-label">{dark ? 'Dark' : 'Light'}</span>
-      </button>
-
-      {/* ══ HERO — fade-up on load ════════════════════════════════ */}
-      <section className="home-hero reveal-hero is-visible" ref={heroRef}>
+      {/* ══ HERO ════════════════════════════════════════════════ */}
+      <section className="home-hero reveal-hero is-visible">
         <div className="hero-blob" />
         <div className="hero-top-row">
           <div className="hero-left">
             <div className="hero-badge reveal-child" style={{'--d':'0ms'}}>🔍 System Overview · v2.0</div>
-            <h1 className="hero-title reveal-child" style={{'--d':'100ms'}}>
+            <h1 className="hero-title reveal-child" style={{'--d':'110ms'}}>
               Next-Gen<br /><em>Visual Search</em><br />Engine
             </h1>
-            <p className="hero-desc reveal-child" style={{'--d':'200ms'}}>
-              Enterprise Lens uses a <strong>Two-Lane AI Architecture</strong> to process massive image datasets — separating human biometrics from object semantics for unparalleled precision in reverse image search.
+            <p className="hero-desc reveal-child" style={{'--d':'220ms'}}>
+              Enterprise Lens uses a <strong>Two-Lane AI Architecture</strong> to process massive
+              image datasets — separating human biometrics from object semantics for unparalleled
+              precision in reverse image search.
             </p>
-            <div className="hero-stats reveal-child" style={{'--d':'300ms'}}>
+            <div className="hero-stats reveal-child" style={{'--d':'330ms'}}>
               <div className="stat-pill"><span className="stat-num">512-D</span><span className="stat-label">Embeddings</span></div>
               <div className="stat-pill"><span className="stat-num">&lt;10ms</span><span className="stat-label">Query Time</span></div>
               <div className="stat-pill"><span className="stat-num">2 Lanes</span><span className="stat-label">Architecture</span></div>
             </div>
+            <div className="hero-cta-row reveal-child" style={{'--d':'420ms'}}>
+              <button className="hero-cta-primary" onClick={() => { snd.click(); onNavigate?.('search'); }}>
+                Try Smart Search →
+              </button>
+              <button className="hero-cta-secondary" onClick={() => { snd.click(); onNavigate?.('blog'); }}>
+                Read the Blog
+              </button>
+            </div>
           </div>
           <div className="hero-animals">
-            {[['🦊','Rusty the Fox','Handles face detection 🕵️'],
-              ['🐧','Pip the Penguin','Runs the GPU farm 🔥'],
-              ['🦦','Otto the Otter','Keeps vectors warm 🗄️']].map(([e,n,r],i) => (
-              <div className="animal-card reveal-child" style={{'--d':`${i*120+200}ms`}} key={n}>
+            {[
+              ['🦊','Rusty the Fox',   'Handles face detection 🕵️'],
+              ['🐧','Pip the Penguin', 'Runs the GPU farm 🔥'],
+              ['🦦','Otto the Otter',  'Keeps vectors warm 🗄️'],
+            ].map(([e,n,r],i) => (
+              <div className="animal-card reveal-child" style={{'--d':`${i*120+240}ms`}} key={n} onMouseEnter={() => snd.hover()}>
                 <span className="animal-emoji">{e}</span>
                 <div className="animal-text">
                   <span className="animal-name">{n}</span>
@@ -125,32 +214,29 @@ export default function Home() {
 
       <div className="wave-divider"><hr /></div>
 
-      {/* ══ ARCHITECTURE — title slides up, pipeline slides in from left ═ */}
-      <section className="arch-section">
+      {/* ══ ARCHITECTURE ════════════════════════════════════════ */}
+      <section className="arch-section" id="section-arch">
         <div className="reveal-slideup" ref={archTitleRef}>
           <span className="section-tag">// how it works</span>
           <h2 className="section-title">The Pipeline, <span>Visualised</span></h2>
         </div>
-
-        {/* pipeline: each step staggers in left→right */}
         <div className="arch-pipeline reveal-pipeline" ref={pipelineRef}>
-          {STEPS_LEFT.map((s, i) => (
+          {STEPS_LEFT.map((s,i) => (
             <React.Fragment key={s.name}>
-              <div className="arch-step pipe-child" style={{'--pi': i}}>
-                <div className={`step-card ${s.color}`}>
+              <div className="arch-step pipe-child" style={{'--pi':i}}>
+                <div className={`step-card ${s.color}`} onMouseEnter={() => snd.hover()}>
                   <div className="step-icon">{s.icon}</div>
                   <div className="step-name">{s.name}</div>
                   <div className="step-sub">{s.sub}</div>
                 </div>
               </div>
-              <div className="arch-arrow pipe-child" style={{'--pi': i + 0.6}}><Arrow /></div>
+              <div className="arch-arrow pipe-child" style={{'--pi':i+0.6}}><Arrow /></div>
             </React.Fragment>
           ))}
-
-          <div className="arch-branches pipe-child" style={{'--pi': 3}}>
-            {STEPS_BRANCH.map((s, i) => (
+          <div className="arch-branches pipe-child" style={{'--pi':3}}>
+            {STEPS_BRANCH.map(s => (
               <div className="arch-branch" key={s.name}>
-                <div className={`step-card ${s.color}`}>
+                <div className={`step-card ${s.color}`} onMouseEnter={() => snd.hover()}>
                   <div className="step-icon">{s.icon}</div>
                   <div className="step-name">{s.name}</div>
                   <div className="step-sub">{s.sub}</div>
@@ -159,17 +245,13 @@ export default function Home() {
               </div>
             ))}
           </div>
-
-          <div className="arch-merge pipe-child" style={{'--pi': 4}}>
-            <div className="merge-dot" />
-          </div>
-          <div className="arch-arrow pipe-child" style={{'--pi': 4.5}}><Arrow /></div>
-
-          {STEPS_RIGHT.map((s, i) => (
+          <div className="arch-merge pipe-child" style={{'--pi':4}}><div className="merge-dot" /></div>
+          <div className="arch-arrow pipe-child" style={{'--pi':4.5}}><Arrow /></div>
+          {STEPS_RIGHT.map((s,i) => (
             <React.Fragment key={s.name}>
-              {i > 0 && <div className="arch-arrow pipe-child" style={{'--pi': 5 + i - 0.4}}><Arrow /></div>}
-              <div className="arch-step pipe-child" style={{'--pi': 5 + i}}>
-                <div className={`step-card ${s.color}`}>
+              {i > 0 && <div className="arch-arrow pipe-child" style={{'--pi':5+i-0.4}}><Arrow /></div>}
+              <div className="arch-step pipe-child" style={{'--pi':5+i}}>
+                <div className={`step-card ${s.color}`} onMouseEnter={() => snd.hover()}>
                   <div className="step-icon">{s.icon}</div>
                   <div className="step-name">{s.name}</div>
                   <div className="step-sub">{s.sub}</div>
@@ -182,9 +264,9 @@ export default function Home() {
 
       <div className="wave-divider"><hr /></div>
 
-      {/* ══ CAPABILITIES — cards split in from sides ══════════════ */}
-      <section className="capabilities-section">
-        <div className="reveal-slideup" ref={capRef}>
+      {/* ══ CAPABILITIES — reveal-section-wrap fixes the bug ═══ */}
+      <section className="capabilities-section" id="section-cap">
+        <div className="reveal-section-wrap" ref={capRef}>
           <span className="section-tag">// capabilities</span>
           <h2 className="section-title">What It <span>Does</span></h2>
           <div className="capabilities-grid">
@@ -206,25 +288,19 @@ export default function Home() {
 
       <div className="wave-divider"><hr /></div>
 
-      {/* ══ TECH STACK — cards pop up staggered ══════════════════ */}
-      <section className="tech-stack-section">
-        <div className="reveal-slideup" ref={techRef}>
+      {/* ══ TECH STACK — reveal-section-wrap fixes the bug ══════ */}
+      <section className="tech-stack-section" id="section-tech">
+        <div className="reveal-section-wrap" ref={techRef}>
           <span className="section-tag">// the stack</span>
           <h2 className="section-title">Powered <span>By</span></h2>
           <div className="tech-grid">
             {[
-              { logos: [
-                  <img key="r" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/react/react-original.svg" alt="React" />,
-                  <img key="f" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/fastapi/fastapi-original.svg" alt="FastAPI" />
-                ], name:'FastAPI & React', desc:'Async Python backend paired with a snappy React SPA frontend.' },
-              { logos: [<img key="p" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/pytorch/pytorch-original.svg" alt="PyTorch" />],
-                name:'PyTorch (CUDA)', desc:'Hardware-accelerated deep learning tensors batched on GPU.' },
-              { logos: [<span key="c" style={{fontSize:'1.8rem'}}>☁️</span>],
-                name:'Cloudinary', desc:'Blazing-fast image CDN, transformations, and storage at scale.' },
-              { logos: [<span key="pc" className="text-logo">🌲 PC</span>],
-                name:'Pinecone', desc:'Managed vector database — billion-scale ANN with zero ops overhead.' },
-            ].map((c, i) => (
-              <div className="tech-card reveal-popcard" style={{'--ci': i}} key={c.name}>
+              { logos:[<img key="r" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/react/react-original.svg" alt="React" />, <img key="f" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/fastapi/fastapi-original.svg" alt="FastAPI" />], name:'FastAPI & React', desc:'Async Python backend paired with a snappy React SPA frontend.' },
+              { logos:[<img key="p" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/pytorch/pytorch-original.svg" alt="PyTorch" />], name:'PyTorch (CUDA)', desc:'Hardware-accelerated deep learning tensors batched on GPU.' },
+              { logos:[<span key="c" style={{fontSize:'1.8rem'}}>☁️</span>], name:'Cloudinary', desc:'Blazing-fast image CDN, transformations, and storage at scale.' },
+              { logos:[<span key="pc" className="text-logo">🌲 PC</span>], name:'Pinecone', desc:'Managed vector database — billion-scale ANN with zero ops overhead.' },
+            ].map((c,i) => (
+              <div className="tech-card reveal-popcard" style={{'--ci':i}} key={c.name} onMouseEnter={() => snd.hover()}>
                 <div className="tech-logos">{c.logos}</div>
                 <h3>{c.name}</h3>
                 <p>{c.desc}</p>
@@ -236,24 +312,35 @@ export default function Home() {
 
       <div className="wave-divider"><hr /></div>
 
-      {/* ══ BLOG — title then cards stagger down ══════════════════ */}
-      <section className="blog-section">
+      {/* ══ FEATURED BLOGS (3 only — full blog is its own page) == */}
+      <section className="blog-section" id="section-blog">
         <div className="reveal-slideup" ref={blogTitleRef}>
           <div className="blog-header">
             <div>
               <span className="section-tag">// from the lab</span>
-              <h2 className="section-title" style={{marginBottom:0}}>The <span>Blog</span></h2>
+              <h2 className="section-title" style={{marginBottom:0}}>Featured <span>Posts</span></h2>
             </div>
-            <a className="blog-see-all" href="#">See all posts →</a>
+            <button
+              className="blog-see-all"
+              onClick={() => { snd.click(); onNavigate?.('blog'); }}
+            >
+              All posts →
+            </button>
           </div>
         </div>
 
         <div className="blog-grid reveal-blogcards" ref={blogGridRef}>
-          {BLOGS.map((b, i) => (
-            <div className="blog-card reveal-blogcard" style={{'--bi': i}} key={i}>
-              <div className="blog-thumb">{b.emoji}</div>
+          {FEATURED_BLOGS.map((b,i) => (
+            <div
+              className="blog-card reveal-blogcard"
+              style={{'--bi':i}}
+              key={b.id}
+              onClick={() => { snd.click(); setActiveBlog(ALL_BLOGS.find(p => p.id === b.id)); }}
+              onMouseEnter={() => snd.blogHov()}
+            >
+              <div className="blog-thumb" style={{background:b.thumbBg}}>{b.emoji}</div>
               <div className="blog-body">
-                <span className="blog-tag">{b.tag}</span>
+                <span className="blog-tag" style={{color:b.tagColor}}>{b.tag}</span>
                 <h3 className="blog-title">{b.title}</h3>
                 <p className="blog-excerpt">{b.excerpt}</p>
                 <div className="blog-meta">
@@ -268,19 +355,26 @@ export default function Home() {
 
       <div className="wave-divider"><hr /></div>
 
-      {/* ══ SOCIAL — scales up from slightly smaller ══════════════ */}
-      <section className="social-section">
+      {/* ══ SOCIAL ══════════════════════════════════════════════ */}
+      <section className="social-section" id="section-social">
         <div className="reveal-scale" ref={socialRef}>
           <div className="social-inner">
             <div className="social-left">
               <span className="social-eyebrow">// the builder</span>
-              <h2 className="social-title">Built by a<br /><em>real human</em><br />not a committee</h2>
-              <p className="social-desc">Hey, I'm Adarsh. I design and engineer weird, useful things at the intersection of computer vision and developer tooling. Come say hi — I don't bite (much). 🐧</p>
+              <h2 className="social-title">A lost <em>SOUL</em><br />navigating back<br />to home ☁️👼</h2>
+              <p className="social-desc">
+                On the way back to home I have pounded my brain cells with a lot of <strong>Data Science</strong> while pursuing my Masters &amp; <strong>Computer Science</strong> while pursuing my Bachelors.
+              </p>
+              <p className="social-desc" style={{marginTop:'12px'}}>
+                Cause of so much pounding, my nerves are trained to make <strong>Practical AI solutions</strong> and push production-ready code. Currently using these trained neurons to serve <strong>DRC Systems as an AI Intern</strong>. I also serve the community by giving out <strong>Lectures on AI, ML and Data Visualisation</strong>. 🐧
+              </p>
             </div>
             <div className="social-right">
               <div className="social-grid">
-                {SOCIALS.map((s, i) => (
-                  <a key={s.cls} className={`social-card ${s.cls} reveal-socialcard`} style={{'--si': i}} href={s.href}>
+                {SOCIALS.map((s,i) => (
+                  <a key={s.cls} className={`social-card ${s.cls} reveal-socialcard`}
+                    style={{'--si':i}} href={s.href}
+                    onMouseEnter={() => snd.hover()} onClick={() => snd.click()}>
                     <span className="social-icon">{s.icon}</span>
                     <div>
                       <span className="social-platform">{s.platform}</span>
@@ -294,7 +388,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ══ FOOTER ════════════════════════════════════════════════ */}
+      {/* ══ FOOTER ══════════════════════════════════════════════ */}
       <footer className="app-footer reveal-slideup" ref={footerRef}>
         <div className="footer-left">
           <span className="footer-mascot">🦦</span>
@@ -303,6 +397,8 @@ export default function Home() {
         <span className="footer-right">Enterprise Lens · v2.0 · 2025</span>
       </footer>
 
+      {/* ══ INLINE BLOG MODAL ═══════════════════════════════════ */}
+      <HomeBlogModal post={activeBlog} onClose={() => setActiveBlog(null)} />
     </div>
   );
 }
