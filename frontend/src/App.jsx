@@ -110,27 +110,56 @@ export default function App() {
         const name = s.user.user_metadata?.full_name?.split(' ')[0] || s.user.email?.split('@')[0] || 'there';
         showToast(`👋 Welcome back, ${name}!`, 'welcome');
       }
+      if (event === 'SIGNED_OUT') {
+        // Immediately hard-wipe all user state — no async delay, no stale closure
+        setPineconeKey('');
+        setCloudinarySecret('');
+        setCategories([]);
+      }
     });
     return () => subscription.unsubscribe();
   }, []);
 
+  // Load keys from Supabase when session changes
   useEffect(() => {
     if (session) {
       supabase.from('user_settings').select('pinecone_key,cloudinary_secret')
         .eq('user_id', session.user.id).single()
-        .then(({ data }) => { if (data) { setPineconeKey(data.pinecone_key||''); setCloudinarySecret(data.cloudinary_secret||''); } });
-    } else { setPineconeKey(''); setCloudinarySecret(''); }
+        .then(({ data }) => {
+          setPineconeKey(data?.pinecone_key || '');
+          setCloudinarySecret(data?.cloudinary_secret || '');
+        });
+    } else {
+      // Covers all sign-out paths including token expiry
+      setPineconeKey('');
+      setCloudinarySecret('');
+      setCategories([]);
+    }
   }, [session]);
 
-  const fetchCategories = async () => {
-    if (session && !cloudinarySecret) { setCategories([]); return; }
+  // fetchCategories accepts an explicit URL arg so it never reads stale closure state
+  const fetchCategories = async (explicitUrl) => {
+    const urlToUse = explicitUrl !== undefined ? explicitUrl : cloudinarySecret;
+    if (!urlToUse) {
+      setCategories([]);
+      return;
+    }
     try {
-      const fd = new FormData(); fd.append("user_cloudinary_url", cloudinarySecret||"");
-      const res = await fetch(`${API_BASE_URL}/api/categories`, { method:"POST", body:fd });
-      if (res.ok) { const d=await res.json(); if (d.categories) setCategories(d.categories); }
+      const fd = new FormData();
+      fd.append("user_cloudinary_url", urlToUse);
+      const res = await fetch(`${API_BASE_URL}/api/categories`, { method: "POST", body: fd });
+      if (res.ok) { const d = await res.json(); if (d.categories) setCategories(d.categories); }
     } catch {}
   };
-  useEffect(() => { fetchCategories(); }, [session, cloudinarySecret]);
+
+  // Only fetch when we actually have a secret — never fall through to DEFAULT_CLOUDINARY_URL
+  useEffect(() => {
+    if (cloudinarySecret) {
+      fetchCategories(cloudinarySecret);
+    } else {
+      setCategories([]);
+    }
+  }, [cloudinarySecret]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -229,7 +258,7 @@ export default function App() {
                   || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
                 alt="avatar"
               />
-              <button className="nav-signout-btn" onClick={() => { snd.soft(); supabase.auth.signOut(); setActiveTab('home'); showToast('👋 See you soon! Come back anytime.', 'bye'); }}>
+              <button className="nav-signout-btn" onClick={() => { snd.soft(); setPineconeKey(''); setCloudinarySecret(''); setCategories([]); supabase.auth.signOut(); setActiveTab('home'); showToast('👋 See you soon! Come back anytime.', 'bye'); }}>
                 Sign out
               </button>
             </div>
@@ -245,7 +274,7 @@ export default function App() {
       <main className="app-main">
         {activeTab === 'home'     && <Home     onNavigate={nav} />}
         {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} setSelectedImageUrl={setSelectedImageUrl} />}
-        {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={fetchCategories} />}
+        {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} />}
         {activeTab === 'blog'     && <Blog     onNavigate={nav} />}
         {activeTab === 'settings' && session   && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} />}
       </main>
