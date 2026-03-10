@@ -11,6 +11,13 @@ import Blog     from './components/Blog';
 
 const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
 
+// ── Guest credentials (hardcoded — YOUR Cloudinary + Pinecone) ───
+// Guests use these. Logged-in users override with their own keys from Supabase.
+// These are WRITE to YOUR demo cloud only — never expose a logged-in user's keys.
+const GUEST_CLOUDINARY_URL = ""; // e.g. "cloudinary://KEY:SECRET@CLOUD_NAME"
+const GUEST_PINECONE_KEY   = ""; // e.g. "pcsk_..."
+// ─────────────────────────────────────────────────────────────────
+
 /* ── tiny sound engine ───────────────────────────────────────── */
 const snd = (() => {
   let ctx = null;
@@ -86,14 +93,20 @@ export default function App() {
   const [theme,            setTheme]            = useState(() => { try { return localStorage.getItem('el-theme')||'dark'; } catch { return 'dark'; } });
   const [activeTab,        setActiveTab]        = useState('home');
   const [categories,       setCategories]       = useState([]);
-  const [pineconeKey,      setPineconeKey]      = useState('');
-  const [cloudinarySecret, setCloudinarySecret] = useState('');
+
+  // These are the ACTIVE keys used for all API calls.
+  // For guests  → always GUEST_CLOUDINARY_URL / GUEST_PINECONE_KEY (hardcoded above)
+  // For PRO users → their own keys loaded from Supabase
+  // These are NEVER leaked to each other — see the session useEffect below.
+  const [pineconeKey,      setPineconeKey]      = useState(GUEST_PINECONE_KEY);
+  const [cloudinarySecret, setCloudinarySecret] = useState(GUEST_CLOUDINARY_URL);
+
   const [selectedImageUrl, setSelectedImageUrl] = useState(null);
   const [zoomScale,        setZoomScale]        = useState(1);
   const [showLogin,        setShowLogin]        = useState(false);
   const [blogDdOpen,       setBlogDdOpen]       = useState(false);
-  const [toast,            setToast]            = useState(null); // {msg, type}
-  const blogRef   = useRef(null);
+  const [toast,            setToast]            = useState(null);
+  const blogRef    = useRef(null);
   const toastTimer = useRef(null);
 
   const showToast = (msg, type='success') => {
@@ -102,6 +115,7 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(null), 3800);
   };
 
+  // ── Auth listener ─────────────────────────────────────────────
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
@@ -111,54 +125,54 @@ export default function App() {
         showToast(`👋 Welcome back, ${name}!`, 'welcome');
       }
       if (event === 'SIGNED_OUT') {
-        // Immediately hard-wipe all user state — no async delay, no stale closure
-        setPineconeKey('');
-        setCloudinarySecret('');
+        // Immediately fall back to guest keys — no stale PRO keys linger
+        setPineconeKey(GUEST_PINECONE_KEY);
+        setCloudinarySecret(GUEST_CLOUDINARY_URL);
         setCategories([]);
       }
     });
     return () => subscription.unsubscribe();
   }, []);
 
-  // Load keys from Supabase when session changes
+  // ── Load PRO keys when session changes ───────────────────────
   useEffect(() => {
     if (session) {
-      supabase.from('user_settings').select('pinecone_key,cloudinary_secret')
-        .eq('user_id', session.user.id).single()
+      // Logged-in: load THIS user's own keys from Supabase
+      supabase.from('user_settings')
+        .select('pinecone_key,cloudinary_secret')
+        .eq('user_id', session.user.id)
+        .single()
         .then(({ data }) => {
-          setPineconeKey(data?.pinecone_key || '');
-          setCloudinarySecret(data?.cloudinary_secret || '');
+          // If user has saved keys → use them. Otherwise fall back to guest keys
+          // so they can still browse the demo data while they set up their own.
+          setPineconeKey(data?.pinecone_key      || GUEST_PINECONE_KEY);
+          setCloudinarySecret(data?.cloudinary_secret || GUEST_CLOUDINARY_URL);
         });
     } else {
-      // Covers all sign-out paths including token expiry
-      setPineconeKey('');
-      setCloudinarySecret('');
+      // Not logged in → always hardcoded guest keys, zero chance of PRO key leak
+      setPineconeKey(GUEST_PINECONE_KEY);
+      setCloudinarySecret(GUEST_CLOUDINARY_URL);
       setCategories([]);
     }
   }, [session]);
 
-  // fetchCategories accepts an explicit URL arg so it never reads stale closure state
-  const fetchCategories = async (explicitUrl) => {
-    const urlToUse = explicitUrl !== undefined ? explicitUrl : cloudinarySecret;
-    if (!urlToUse) {
-      setCategories([]);
-      return;
-    }
+  // ── Fetch categories whenever the active cloudinary URL changes ──
+  // Takes the URL as an explicit arg to avoid stale closure reads.
+  const fetchCategories = async (cldUrl) => {
+    const url = cldUrl ?? cloudinarySecret;
+    if (!url) { setCategories([]); return; }
     try {
       const fd = new FormData();
-      fd.append("user_cloudinary_url", urlToUse);
+      fd.append("user_cloudinary_url", url);
       const res = await fetch(`${API_BASE_URL}/api/categories`, { method: "POST", body: fd });
       if (res.ok) { const d = await res.json(); if (d.categories) setCategories(d.categories); }
     } catch {}
   };
 
-  // Only fetch when we actually have a secret — never fall through to DEFAULT_CLOUDINARY_URL
+  // Re-fetch folders whenever the active cloudinary URL switches
+  // (covers guest load, PRO login, PRO logout back to guest, key update in Settings)
   useEffect(() => {
-    if (cloudinarySecret) {
-      fetchCategories(cloudinarySecret);
-    } else {
-      setCategories([]);
-    }
+    fetchCategories(cloudinarySecret);
   }, [cloudinarySecret]);
 
   useEffect(() => {
@@ -258,7 +272,7 @@ export default function App() {
                   || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
                 alt="avatar"
               />
-              <button className="nav-signout-btn" onClick={() => { snd.soft(); setPineconeKey(''); setCloudinarySecret(''); setCategories([]); supabase.auth.signOut(); setActiveTab('home'); showToast('👋 See you soon! Come back anytime.', 'bye'); }}>
+              <button className="nav-signout-btn" onClick={() => { snd.soft(); setPineconeKey(GUEST_PINECONE_KEY); setCloudinarySecret(GUEST_CLOUDINARY_URL); setCategories([]); supabase.auth.signOut(); setActiveTab('home'); showToast('👋 See you soon! Come back anytime.', 'bye'); }}>
                 Sign out
               </button>
             </div>
