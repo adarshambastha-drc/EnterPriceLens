@@ -100,6 +100,7 @@ export default function App() {
   const [zoomScale,        setZoomScale]        = useState(1);
   const [showLogin,        setShowLogin]        = useState(false);
   const [blogDdOpen,       setBlogDdOpen]       = useState(false);
+  const [mobileMenuOpen,   setMobileMenuOpen]   = useState(false);
   const [toast,            setToast]            = useState(null);
   const blogRef    = useRef(null);
   const toastTimer = useRef(null);
@@ -191,7 +192,7 @@ export default function App() {
     return () => document.removeEventListener('mousedown', h);
   }, []);
 
-  const nav = (tab) => { snd.click(); setActiveTab(tab); setBlogDdOpen(false); };
+  const nav = (tab) => { snd.click(); setActiveTab(tab); setBlogDdOpen(false); setMobileMenuOpen(false); };
   const toggleTheme = () => { snd.toggle(); setTheme(t => t==='dark'?'light':'dark'); };
   const isDark = theme === 'dark';
 
@@ -262,6 +263,15 @@ export default function App() {
           )}
         </nav>
 
+        {/* Hamburger — mobile only */}
+        <button
+          className={`nav-hamburger${mobileMenuOpen ? ' open' : ''}`}
+          onClick={() => { setMobileMenuOpen(o => !o); snd.soft(); }}
+          aria-label="Toggle menu"
+        >
+          <span/><span/><span/>
+        </button>
+
         {/* Right actions */}
         <div className="nav-right">
           <button className="nav-theme-btn" onClick={toggleTheme} title={isDark?'Light mode':'Dark mode'}>
@@ -286,6 +296,48 @@ export default function App() {
           )}
         </div>
       </header>
+
+      {/* ── MOBILE MENU DRAWER ────────────────────────────────── */}
+      {mobileMenuOpen && (
+        <div className="mobile-overlay" onClick={() => setMobileMenuOpen(false)}>
+          <nav className="mobile-drawer" onClick={e => e.stopPropagation()}>
+            <div className="mobile-drawer-top">
+              <span className="mobile-drawer-logo">Enterprise<em>Lens</em></span>
+              <button className="mobile-drawer-close" onClick={() => setMobileMenuOpen(false)}>✕</button>
+            </div>
+            {[
+              {tab:'home',   label:'🏠 Home'},
+              {tab:'search', label:'🔍 Search'},
+              {tab:'upload', label:'☁️ Upload'},
+              {tab:'blog',   label:'📝 Blog'},
+            ].map(({tab,label}) => (
+              <button
+                key={tab}
+                className={`mobile-nav-link${activeTab===tab?' active':''}`}
+                onClick={() => nav(tab)}
+              >{label}</button>
+            ))}
+            {session && (
+              <button
+                className={`mobile-nav-link${activeTab==='settings'?' active':''}`}
+                onClick={() => nav('settings')}
+              >⚙️ Settings</button>
+            )}
+            <div className="mobile-drawer-divider"/>
+            <div className="mobile-drawer-foot">
+              {session ? (
+                <button className="mobile-signout-btn" onClick={() => { snd.soft(); setPineconeKey(''); setCloudinarySecret(''); supabase.auth.signOut(); setActiveTab('home'); setMobileMenuOpen(false); showToast('👋 See you soon!', 'bye'); }}>
+                  Sign out
+                </button>
+              ) : (
+                <button className="mobile-signin-btn" onClick={() => { snd.open(); setShowLogin(true); setMobileMenuOpen(false); }}>
+                  Sign in →
+                </button>
+              )}
+            </div>
+          </nav>
+        </div>
+      )}
 
       {/* ── PAGES ─────────────────────────────────────────────── */}
       <main className="app-main">

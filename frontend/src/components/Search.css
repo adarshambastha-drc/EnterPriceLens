@@ -23,3 +23,14 @@
   flex-shrink:0;
 }
 @keyframes spin { to{transform:rotate(360deg)} }
+/* ── Search Responsive ───────────────────────────────────────── */
+@media (max-width: 600px) {
+  .search-control-card { padding: 20px 16px; }
+  .search-drop { height: 200px; }
+  .slider-wrap { margin-bottom: 16px; }
+  .results-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .result-card  { border-radius: 12px; }
+  .result-overlay { padding: 8px 10px; }
+  .result-caption { font-size: 0.68rem; }
+  .result-score   { font-size: 0.85rem; }
+}

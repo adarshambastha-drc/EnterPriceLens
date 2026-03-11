@@ -234,8 +234,21 @@
   .blog-page-card.featured { grid-column: span 2; }
 }
 @media (max-width: 720px) {
-  .blog-page-grid { grid-template-columns: 1fr; }
+  .blog-page { padding: 24px 16px 48px; }
+  .blog-page-title { letter-spacing: -1px; }
+  .blog-page-grid { grid-template-columns: 1fr; gap: 14px; }
   .blog-page-card.featured { flex-direction: column; grid-column: span 1; }
-  .blog-page-card.featured .bpc-thumb { width: 100%; min-height: 160px; }
-  .blog-modal-body { padding: 24px; }
+  .blog-page-card.featured .bpc-thumb { width: 100%; min-height: 160px; font-size: 4.5rem; }
+  .blog-tag-filters { gap: 6px; }
+  .blog-filter-btn { font-size: 0.68rem; padding: 6px 11px; }
+  .blog-modal-body { padding: 22px 18px 32px; }
+  .blog-modal { border-radius: 20px; }
+}
+@media (max-width: 480px) {
+  .blog-page { padding: 20px 12px 40px; }
+  .bpc-body { padding: 16px; }
+  .bpc-title { font-size: 1rem; }
+  .blog-modal-hero { height: 150px; }
+  .blog-modal-emoji { font-size: 4rem; }
+  .blog-modal-title { font-size: 1.3rem; }
 }

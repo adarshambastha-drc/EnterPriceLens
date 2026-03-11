@@ -7,6 +7,13 @@
 @media (max-width: 780px) {
   .upload-form-grid { grid-template-columns: 1fr; gap: 20px; }
 }
+@media (max-width: 600px) {
+  .upload-drop { height: 180px; }
+  .upload-stack { width: 90px; height: 90px; }
+  .stack-count  { width: 28px; height: 28px; font-size: 0.85rem; }
+  .settings-user-row { flex-wrap: wrap; gap: 10px; }
+  .settings-avatar   { width: 38px; height: 38px; }
+}
 
 .upload-drop { height: 220px; margin-bottom: 0; }
 
