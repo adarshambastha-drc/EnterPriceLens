@@ -451,7 +451,7 @@ export default function Home({ onNavigate, session }) {
         <div className="footer-left">
           <span className="footer-mascot">🦦</span>
           <p className="footer-text">
-            With the Grace of <span className="author-name">Guru Gopal &amp; Gauranga</span>
+            With the Grace of <span className="author-name">Guru , Gopal &amp; Gauranga</span>
             <br />Designed &amp; Engineered by <span className="author-name">Adarsh</span>
           </p>
         </div>

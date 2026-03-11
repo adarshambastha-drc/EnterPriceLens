@@ -8,6 +8,7 @@ import Search   from './components/Search';
 import Upload   from './components/Upload';
 import Settings from './components/Settings';
 import Blog     from './components/Blog';
+import Docs     from './components/Docs';
 
 const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
 // Guest keys live ONLY on the HF Space backend as env vars (never in the browser).
@@ -266,6 +267,7 @@ export default function App() {
           {session && (
             <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
           )}
+          <button className={`nav-link${activeTab==='docs'?' active':''}`} onClick={() => nav('docs')}>📖 Docs</button>
         </nav>
 
         {/* Hamburger — mobile only */}
@@ -318,6 +320,7 @@ export default function App() {
               {tab:'search', label:'🔍 Search'},
               {tab:'upload', label:'☁️ Upload'},
               {tab:'blog',   label:'📝 Blog'},
+              {tab:'docs',   label:'📖 Docs'},
             ].map(({tab,label}) => (
               <button
                 key={tab}
@@ -353,6 +356,7 @@ export default function App() {
         {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} setSelectedImageUrl={setSelectedImageUrl} />}
         {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} />}
         {activeTab === 'blog'     && <Blog     onNavigate={nav} />}
+        {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
         {activeTab === 'settings' && session   && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} />}
       </main>
 
