@@ -2,8 +2,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 
 import "../App.css";
-import { supabase } from './supabaseClient';
-import { GlobalDBProvider, useGlobalDB } from './context/GlobalDBContext';
+import { supabase } from "../supabaseClient";
+import { GlobalDBProvider, useGlobalDB } from '../context/GlobalDBContext';
 
 import Home         from './components/Home';
 import Search       from './components/Search';
