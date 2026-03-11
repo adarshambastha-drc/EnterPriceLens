@@ -177,7 +177,10 @@ export default function Home({ onNavigate, session }) {
     }
   }, [session]);
 
-  const dismissBanner = () => { setBannerVisible(false); setBannerDismissed(true); };
+  const dismissBanner = () => {
+    setBannerVisible(false);
+    setBannerDismissed(true);
+  };
 
   /* reveal refs */
   const archTitleRef = useReveal(0.1);
@@ -194,7 +197,13 @@ export default function Home({ onNavigate, session }) {
 
       {/* ══ WELCOME BANNER ══════════════════════════════════════ */}
       {session && (
-        <div className={`welcome-banner${bannerVisible ? ' visible' : ''}`}>
+        <div
+          className="welcome-banner"
+          style={{
+            transform: bannerVisible ? 'translateY(0)' : 'translateY(-110%)',
+            pointerEvents: bannerVisible ? 'all' : 'none',
+          }}
+        >
           <div className="wb-inner">
             <span className="wb-emoji">{getGreeting().emoji}</span>
             <div className="wb-text">

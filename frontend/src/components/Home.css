@@ -497,11 +497,9 @@ body { background: var(--bg); color: var(--ink); font-family: var(--font-ui); tr
   z-index: 7500;
   transform: translateY(-110%);
   transition: transform 0.5s cubic-bezier(0.22,1,0.36,1);
-  pointer-events: none;
 }
 .welcome-banner.visible {
   transform: translateY(0);
-  pointer-events: all;
 }
 .wb-inner {
   display: flex;
