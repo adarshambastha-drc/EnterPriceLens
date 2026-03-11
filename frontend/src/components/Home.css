@@ -1049,4 +1049,100 @@ body { background: var(--bg); color: var(--ink); font-family: var(--font-ui); tr
 @media (max-width: 600px) {
   .hbm-body { padding: 24px 20px 36px; }
   .hbm-modal { border-radius: 24px; }
+}/* ── Hero Welcome Card (logged-in state) ─────────────────────── */
+.hero-welcome-card {
+  background: var(--surface);
+  border: 2px solid var(--lime-dim);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  width: 100%;
+  max-width: 320px;
+  box-shadow: 4px 4px 0 var(--shadow-hard), 0 0 40px rgba(201,246,60,0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hwc-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.hwc-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 2px solid var(--lime-dim);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.hwc-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hwc-greeting {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+  letter-spacing: 0.5px;
+}
+
+.hwc-name {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.hwc-sub {
+  font-family: var(--font-ui);
+  font-size: 0.83rem;
+  color: var(--ink-dim);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.hwc-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hwc-btn {
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.34,1.56,0.64,1);
+  border: 1.5px solid transparent;
+  white-space: nowrap;
+}
+.hwc-btn:hover { transform: translate(-1px,-1px); }
+.hwc-btn.primary {
+  background: var(--lime);
+  color: #18110a;
+  border-color: var(--lime-dim);
+  box-shadow: 2px 2px 0 var(--shadow-hard);
+}
+.hwc-btn.secondary {
+  background: var(--surface-2);
+  color: var(--ink);
+  border-color: var(--border-strong);
+  box-shadow: 2px 2px 0 var(--shadow-soft);
+}
+.hwc-btn.ghost {
+  background: transparent;
+  color: var(--ink-dim);
+  border-color: var(--border);
+}
+.hwc-btn.ghost:hover { border-color: var(--border-strong); color: var(--ink); }
+
+@media (max-width: 900px) {
+  .hero-welcome-card { max-width: 100%; }
 }

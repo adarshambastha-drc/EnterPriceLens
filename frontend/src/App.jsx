@@ -135,10 +135,12 @@ function AppInner() {
   const [zoomScale,        setZoomScale]        = useState(1);
   const [showLogin,        setShowLogin]        = useState(false);
   const [blogDdOpen,       setBlogDdOpen]       = useState(false);
+  const [blogHighlightId,  setBlogHighlightId]  = useState(null);
   const [mobileMenuOpen,   setMobileMenuOpen]   = useState(false);
   const [toast,            setToast]            = useState(null);
-  const blogRef    = useRef(null);
-  const toastTimer = useRef(null);
+  const blogRef      = useRef(null);
+  const blogCloseRef = useRef(null);
+  const toastTimer   = useRef(null);
 
   const showToast = (msg, type='success') => {
     clearTimeout(toastTimer.current);
@@ -178,15 +180,18 @@ function AppInner() {
     return () => document.removeEventListener('mousedown', h);
   }, []);
 
-  const nav = (tab) => { snd.click(); setActiveTab(tab); setBlogDdOpen(false); setMobileMenuOpen(false); };
+  const nav = (tab, blogId) => {
+    snd.click(); setActiveTab(tab); setBlogDdOpen(false); setMobileMenuOpen(false);
+    if (blogId !== undefined) setBlogHighlightId(blogId);
+  };;
   const toggleTheme = () => { snd.toggle(); setTheme(t => t==='dark'?'light':'dark'); };
   const isDark = theme === 'dark';
 
   const BLOG_PREVIEW = [
-    {emoji:'🦊', tag:'Architecture', title:'Why We Split Face & Object Detection Into Two Lanes', date:'Mar 4'},
-    {emoji:'🐙', tag:'Deep Dive',    title:'GhostFaceNet vs ArcFace: The 512-D Showdown', date:'Feb 18'},
-    {emoji:'🦜', tag:'Infra',        title:'Migrating from FAISS to Pinecone in Production', date:'Jan 30'},
-    {emoji:'🌿', tag:'Performance',  title:'How We Got Sub-10ms Query Latency at 50M Vectors', date:'Jan 12'},
+    {id:1, emoji:'🦊', tag:'Architecture', title:'Why We Split Face & Object Detection Into Two Lanes', date:'Mar 4'},
+    {id:2, emoji:'🐙', tag:'Deep Dive',    title:'GhostFaceNet vs ArcFace: The 512-D Showdown', date:'Feb 18'},
+    {id:3, emoji:'🦜', tag:'Infra',        title:'Migrating from FAISS to Pinecone in Production', date:'Jan 30'},
+    {id:4, emoji:'🌿', tag:'Performance',  title:'How We Got Sub-10ms Query Latency at 50M Vectors', date:'Jan 12'},
   ];
 
   return (
@@ -217,20 +222,24 @@ function AppInner() {
             <div
               className={`nav-dd-wrap${blogDdOpen?' open':''}`}
               ref={blogRef}
-              onMouseEnter={() => setBlogDdOpen(true)}
-              onMouseLeave={() => setBlogDdOpen(false)}
+              onMouseEnter={() => { clearTimeout(blogCloseRef.current); setBlogDdOpen(true); }}
+              onMouseLeave={() => { blogCloseRef.current = setTimeout(() => setBlogDdOpen(false), 220); }}
             >
               <button className={`nav-link${activeTab==='blog'?' active':''}`} onClick={() => nav('blog')}>
                 📝 Blog <span className="nav-chevron">▾</span>
               </button>
-              <div className="nav-dropdown">
+              <div
+                className="nav-dropdown"
+                onMouseEnter={() => { clearTimeout(blogCloseRef.current); setBlogDdOpen(true); }}
+                onMouseLeave={() => { blogCloseRef.current = setTimeout(() => setBlogDdOpen(false), 220); }}
+              >
                 <div className="nav-dd-head">
                   <span className="nav-dd-label">// recent posts</span>
                   <button className="nav-dd-see-all" onClick={() => nav('blog')}>All posts →</button>
                 </div>
                 <div className="nav-dd-list">
                   {BLOG_PREVIEW.map((p,i) => (
-                    <button key={i} className="nav-dd-item" onClick={() => nav('blog')}>
+                    <button key={i} className="nav-dd-item" onClick={() => { nav('blog', p.id); }}>
                       <span className="nav-dd-emoji">{p.emoji}</span>
                       <div className="nav-dd-body">
                         <span className="nav-dd-tag">{p.tag}</span>
@@ -322,7 +331,7 @@ function AppInner() {
           {activeTab === 'home'     && <Home     onNavigate={nav} session={session} />}
           {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} setSelectedImageUrl={setSelectedImageUrl} session={session} />}
           {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} session={session} />}
-          {activeTab === 'blog'     && <Blog     onNavigate={nav} />}
+          {activeTab === 'blog'     && <Blog     onNavigate={nav} highlightId={blogHighlightId} onHighlightConsumed={() => setBlogHighlightId(null)} />}
           {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
           {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} />}
           {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} />}

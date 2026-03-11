@@ -1,3 +1,4 @@
+// src/components/Home.jsx
 import React, { useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import './Home.css';
@@ -35,9 +36,9 @@ const snd = (() => {
     } catch {}
   };
   return {
-    hover:    ()=>play(660,'sine',0.04,0.055),
-    click:    ()=>play(440,'triangle',0.07,0.14),
-    blogHov:  ()=>play(780,'sine',0.035,0.048),
+    hover:   () => play(660,'sine',0.04,0.055),
+    click:   () => play(440,'triangle',0.07,0.14),
+    blogHov: () => play(780,'sine',0.035,0.048),
   };
 })();
 
@@ -47,6 +48,15 @@ const Arrow = () => (
     <path d="M0 9H24M24 9L17 2M24 9L17 16" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="arrow-path"/>
   </svg>
 );
+
+/* ─── Greeting ────────────────────────────────────────────────── */
+function getGreeting() {
+  const h = new Date().getHours();
+  if (h >= 5  && h < 12) return { text: 'Good Morning',   emoji: '🌅' };
+  if (h >= 12 && h < 17) return { text: 'Good Afternoon', emoji: '☀️'  };
+  if (h >= 17 && h < 21) return { text: 'Good Evening',   emoji: '🌆' };
+  return                          { text: 'Good Night',    emoji: '🌙' };
+}
 
 /* ─── Data ────────────────────────────────────────────────────── */
 const STEPS_LEFT = [
@@ -88,16 +98,14 @@ const FEATURED_BLOGS = [
 ];
 
 const SOCIALS = [
-  { cls:'github',     icon:'🐙', platform:'GitHub',       handle:'Adarsh-Works-In-Data',    href:'https://github.com/Adarsh-Works-In-Data' },
-  { cls:'huggingface',icon:'🤗', platform:'Hugging Face', handle:'AdarshDRC',                href:'https://huggingface.co/AdarshDRC' },
-  { cls:'linkedin',   icon:'💼', platform:'LinkedIn',     handle:'adarsh-ambastha',          href:'https://www.linkedin.com/in/adarsh-ambastha-05b2601a6/' },
+  { cls:'github',     icon:'🐙', platform:'GitHub',       handle:'Adarsh-Works-In-Data',       href:'https://github.com/Adarsh-Works-In-Data' },
+  { cls:'huggingface',icon:'🤗', platform:'Hugging Face', handle:'AdarshDRC',                   href:'https://huggingface.co/AdarshDRC' },
+  { cls:'linkedin',   icon:'💼', platform:'LinkedIn',     handle:'adarsh-ambastha',             href:'https://www.linkedin.com/in/adarsh-ambastha-05b2601a6/' },
   { cls:'email',      icon:'✉️',  platform:'Email',        handle:'adarshworksindata@gmail.com', href:'mailto:adarshworksindata@gmail.com' },
 ];
 
 /* ═══════════════════════════════════════════════════════════════
    HOME BLOG MODAL
-   — Proper scroll lock: only the modal content scrolls, never
-     the page behind it. Opens centred in viewport always.
 ═══════════════════════════════════════════════════════════════ */
 function HomeBlogModal({ post, onClose }) {
   useEffect(() => {
@@ -121,7 +129,6 @@ function HomeBlogModal({ post, onClose }) {
 
   if (!post) return null;
 
-  // Portal into document.body — guaranteed to cover full viewport
   return ReactDOM.createPortal(
     <div
       className="hbm-overlay open"
@@ -150,39 +157,9 @@ function HomeBlogModal({ post, onClose }) {
 /* ═══════════════════════════════════════════════════════════════
    HOME PAGE
 ═══════════════════════════════════════════════════════════════ */
-/* ─── Greeting helper ─────────────────────────────────────────── */
-function getGreeting() {
-  const h = new Date().getHours();
-  if (h >= 5  && h < 12) return { text: 'Good Morning',   emoji: '🌅' };
-  if (h >= 12 && h < 17) return { text: 'Good Afternoon', emoji: '☀️'  };
-  if (h >= 17 && h < 21) return { text: 'Good Evening',   emoji: '🌆' };
-  return                          { text: 'Good Night',    emoji: '🌙' };
-}
-
 export default function Home({ onNavigate, session }) {
-  const [activeBlog,     setActiveBlog]     = useState(null);
-  const [bannerVisible,  setBannerVisible]  = useState(false);
-  const [bannerDismissed,setBannerDismissed]= useState(false);
+  const [activeBlog, setActiveBlog] = useState(null);
 
-  /* show banner whenever a session arrives (login event) */
-  useEffect(() => {
-    if (session && !bannerDismissed) {
-      setBannerVisible(true);
-      const t = setTimeout(() => setBannerVisible(false), 7000);
-      return () => clearTimeout(t);
-    }
-    if (!session) {
-      setBannerVisible(false);
-      setBannerDismissed(false);
-    }
-  }, [session]);
-
-  const dismissBanner = () => {
-    setBannerVisible(false);
-    setBannerDismissed(true);
-  };
-
-  /* reveal refs */
   const archTitleRef = useReveal(0.1);
   const pipelineRef  = useReveal(0.06);
   const capRef       = useReveal(0.08);
@@ -192,33 +169,15 @@ export default function Home({ onNavigate, session }) {
   const socialRef    = useReveal(0.08);
   const footerRef    = useReveal(0.04);
 
+  const greeting = getGreeting();
+  const displayName = session?.user?.user_metadata?.full_name?.split(' ')[0]
+    || session?.user?.email?.split('@')[0]
+    || null;
+  const avatarUrl = session?.user?.user_metadata?.avatar_url
+    || (session ? `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64` : null);
+
   return (
     <div className="home-view animate-fade-in">
-
-      {/* ══ WELCOME BANNER ══════════════════════════════════════ */}
-      {session && (
-        <div
-          className="welcome-banner"
-          style={{
-            transform: bannerVisible ? 'translateY(0)' : 'translateY(-110%)',
-            pointerEvents: bannerVisible ? 'all' : 'none',
-          }}
-        >
-          <div className="wb-inner">
-            <span className="wb-emoji">{getGreeting().emoji}</span>
-            <div className="wb-text">
-              <span className="wb-greeting">{getGreeting().text},</span>
-              <span className="wb-name">
-                {session.user.user_metadata?.full_name?.split(' ')[0]
-                  || session.user.email?.split('@')[0]
-                  || 'there'}! 👋
-              </span>
-              <span className="wb-sub">Welcome back to Enterprise Lens. Your search engine is ready.</span>
-            </div>
-            <button className="wb-dismiss" onClick={dismissBanner} aria-label="Dismiss">✕</button>
-          </div>
-        </div>
-      )}
 
       {/* ══ HERO ════════════════════════════════════════════════ */}
       <section className="home-hero reveal-hero is-visible">
@@ -248,20 +207,50 @@ export default function Home({ onNavigate, session }) {
               </button>
             </div>
           </div>
+
+          {/* Right side: welcome card if logged in, animal cards if not */}
           <div className="hero-animals">
-            {[
-              ['🦊','Rusty the Fox',   'Handles face detection 🕵️'],
-              ['🐧','Pip the Penguin', 'Runs the GPU farm 🔥'],
-              ['🦦','Otto the Otter',  'Keeps vectors warm 🗄️'],
-            ].map(([e,n,r],i) => (
-              <div className="animal-card reveal-child" style={{'--d':`${i*120+240}ms`}} key={n} onMouseEnter={() => snd.hover()}>
-                <span className="animal-emoji">{e}</span>
-                <div className="animal-text">
-                  <span className="animal-name">{n}</span>
-                  <span className="animal-role">{r}</span>
+            {session ? (
+              /* ── Inline Welcome Card ──────────────────────── */
+              <div className="hero-welcome-card reveal-child" style={{'--d':'240ms'}}>
+                <div className="hwc-top">
+                  <img className="hwc-avatar" src={avatarUrl} alt="avatar" />
+                  <div className="hwc-text">
+                    <span className="hwc-greeting">{greeting.emoji} {greeting.text}</span>
+                    <span className="hwc-name">{displayName || 'there'}!</span>
+                  </div>
+                </div>
+                <p className="hwc-sub">Your Enterprise Lens is ready. What are we searching today?</p>
+                <div className="hwc-actions">
+                  <button className="hwc-btn primary" onClick={() => { snd.click(); onNavigate?.('search'); }}>
+                    🔍 Search
+                  </button>
+                  <button className="hwc-btn secondary" onClick={() => { snd.click(); onNavigate?.('upload'); }}>
+                    ☁️ Upload
+                  </button>
+                  <button className="hwc-btn ghost" onClick={() => { snd.click(); onNavigate?.('settings'); }}>
+                    ⚙️ Settings
+                  </button>
                 </div>
               </div>
-            ))}
+            ) : (
+              /* ── Animal Cards (logged out) ────────────────── */
+              <>
+                {[
+                  ['🦊','Rusty the Fox',   'Handles face detection 🕵️'],
+                  ['🐧','Pip the Penguin', 'Runs the GPU farm 🔥'],
+                  ['🦦','Otto the Otter',  'Keeps vectors warm 🗄️'],
+                ].map(([e,n,r],i) => (
+                  <div className="animal-card reveal-child" style={{'--d':`${i*120+240}ms`}} key={n} onMouseEnter={() => snd.hover()}>
+                    <span className="animal-emoji">{e}</span>
+                    <div className="animal-text">
+                      <span className="animal-name">{n}</span>
+                      <span className="animal-role">{r}</span>
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
           </div>
         </div>
       </section>
@@ -318,7 +307,7 @@ export default function Home({ onNavigate, session }) {
 
       <div className="wave-divider"><hr /></div>
 
-      {/* ══ CAPABILITIES — reveal-section-wrap fixes the bug ═══ */}
+      {/* ══ CAPABILITIES ════════════════════════════════════════ */}
       <section className="capabilities-section" id="section-cap">
         <div className="reveal-section-wrap" ref={capRef}>
           <span className="section-tag">// capabilities</span>
@@ -342,7 +331,7 @@ export default function Home({ onNavigate, session }) {
 
       <div className="wave-divider"><hr /></div>
 
-      {/* ══ TECH STACK — reveal-section-wrap fixes the bug ══════ */}
+      {/* ══ TECH STACK ══════════════════════════════════════════ */}
       <section className="tech-stack-section" id="section-tech">
         <div className="reveal-section-wrap" ref={techRef}>
           <span className="section-tag">// the stack</span>
@@ -366,7 +355,7 @@ export default function Home({ onNavigate, session }) {
 
       <div className="wave-divider"><hr /></div>
 
-      {/* ══ FEATURED BLOGS (3 only — full blog is its own page) == */}
+      {/* ══ FEATURED BLOGS ══════════════════════════════════════ */}
       <section className="blog-section" id="section-blog">
         <div className="reveal-slideup" ref={blogTitleRef}>
           <div className="blog-header">
@@ -374,15 +363,11 @@ export default function Home({ onNavigate, session }) {
               <span className="section-tag">// from the lab</span>
               <h2 className="section-title" style={{marginBottom:0}}>Featured <span>Posts</span></h2>
             </div>
-            <button
-              className="blog-see-all"
-              onClick={() => { snd.click(); onNavigate?.('blog'); }}
-            >
+            <button className="blog-see-all" onClick={() => { snd.click(); onNavigate?.('blog'); }}>
               All posts →
             </button>
           </div>
         </div>
-
         <div className="blog-grid reveal-blogcards" ref={blogGridRef}>
           {FEATURED_BLOGS.map((b,i) => (
             <div
@@ -451,7 +436,7 @@ export default function Home({ onNavigate, session }) {
         <div className="footer-left">
           <span className="footer-mascot">🦦</span>
           <p className="footer-text">
-            With the Grace of <span className="author-name">Guru , Gopal &amp; Gauranga</span>
+            With the Grace of <span className="author-name">Guru, Gopal &amp; Gauranga</span>
             <br />Designed &amp; Engineered by <span className="author-name">Adarsh</span>
           </p>
         </div>
