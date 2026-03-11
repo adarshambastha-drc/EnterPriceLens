@@ -1,23 +1,63 @@
 /* Search.css */
 
-/* ── Page wrapper with background ───────────────────────────── */
+/* ── Page wrapper ────────────────────────────────────────────── */
 .search-page-wrap {
   position: relative;
   min-height: calc(100vh - var(--nav-h));
   padding: 32px;
+  overflow: hidden;
 }
 
-/* Subtle dot-grid background */
+/* ── Animated background ─────────────────────────────────────── */
 .search-bg-grid {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   background-image:
-    radial-gradient(circle at 20% 30%, rgba(201,246,60,0.08) 0%, transparent 50%),
-    radial-gradient(circle at 80% 70%, rgba(42,132,255,0.07) 0%, transparent 50%),
-    radial-gradient(circle at 50% 50%, rgba(255,85,51,0.04) 0%, transparent 60%);
+    linear-gradient(rgba(201,246,60,0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(201,246,60,0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
 }
+
+.search-bg-orbs {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.55;
+  animation: orbDrift 18s ease-in-out infinite alternate;
+}
+.orb-1 {
+  width: 500px; height: 500px;
+  top: -120px; left: -80px;
+  background: radial-gradient(circle, rgba(201,246,60,0.18), transparent 70%);
+  animation-delay: 0s;
+}
+.orb-2 {
+  width: 400px; height: 400px;
+  bottom: -80px; right: -60px;
+  background: radial-gradient(circle, rgba(42,132,255,0.15), transparent 70%);
+  animation-delay: -6s;
+}
+.orb-3 {
+  width: 320px; height: 320px;
+  top: 40%; left: 50%;
+  background: radial-gradient(circle, rgba(255,85,51,0.1), transparent 70%);
+  animation-delay: -12s;
+}
+@keyframes orbDrift {
+  0%   { transform: translate(0, 0) scale(1); }
+  50%  { transform: translate(30px, -20px) scale(1.07); }
+  100% { transform: translate(-20px, 30px) scale(0.95); }
+}
+
 .search-page-wrap .page-split {
   position: relative;
   z-index: 1;
@@ -25,7 +65,7 @@
 
 /* ── Control card ────────────────────────────────────────────── */
 .search-control-card { padding: 32px; }
-.search-drop { height: 240px; margin-bottom: 24px; }
+.search-drop { height: 200px; margin-bottom: 16px; }
 
 .search-preview-wrap { width:100%; height:100%; position:relative; }
 .search-preview-img  { width:100%; height:100%; object-fit:contain; background:rgba(0,0,0,0.08); border-radius: 8px; }
@@ -49,42 +89,164 @@
 }
 @keyframes spin { to{transform:rotate(360deg)} }
 
+/* ── Google Drive button ─────────────────────────────────────── */
+.drive-pick-btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; padding: 11px 16px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--font-ui); font-size: 0.9rem; font-weight: 600;
+  cursor: pointer; margin-bottom: 16px;
+  box-shadow: 2px 2px 0 var(--shadow-soft);
+  transition: transform 0.18s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.18s, background 0.15s;
+}
+.drive-pick-btn:hover:not(:disabled) {
+  transform: translate(-2px,-2px);
+  box-shadow: 4px 4px 0 var(--shadow-hard);
+  background: var(--surface);
+}
+.drive-pick-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* ── Global DB Toggle ───────────────────────────────────────── */
+.gdb-toggle-wrap {
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  position: relative;
+}
+.gdb-label-row {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 10px;
+}
+.gdb-label {
+  font-family: var(--font-mono); font-size: 0.68rem;
+  letter-spacing: 1.5px; text-transform: uppercase;
+  color: var(--ink-ghost);
+}
+.gdb-info-btn {
+  background: none; border: none; cursor: pointer;
+  font-size: 0.9rem; line-height: 1; padding: 0;
+  color: var(--ink-ghost); transition: color 0.15s;
+}
+.gdb-info-btn:hover { color: var(--sky); }
+
+.gdb-pill-row {
+  display: flex; gap: 8px; margin-bottom: 10px;
+}
+.gdb-pill {
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 12px; border-radius: 10px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-ghost);
+  font-family: var(--font-ui); font-size: 0.85rem; font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.34,1.56,0.64,1);
+}
+.gdb-pill:hover:not(:disabled):not(.active) {
+  border-color: var(--border-strong);
+  color: var(--ink);
+  transform: translate(-1px,-1px);
+}
+.gdb-pill.active.guest {
+  background: var(--sky); color: white;
+  border-color: var(--sky);
+  box-shadow: 2px 2px 0 rgba(42,132,255,0.3);
+}
+.gdb-pill.active.personal {
+  background: var(--lime); color: #18110a;
+  border-color: var(--lime-dim);
+  box-shadow: 2px 2px 0 var(--lime-dim);
+}
+.gdb-pill.disabled {
+  opacity: 0.45; cursor: not-allowed;
+}
+.gdb-pill-icon { font-size: 0.9rem; }
+
+.gdb-status-row { }
+.gdb-status {
+  font-family: var(--font-mono); font-size: 0.68rem;
+  color: var(--ink-ghost);
+}
+.gdb-status.personal { color: var(--mint); }
+.gdb-status.guest    { color: var(--sky); }
+
+.gdb-info-box {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: rgba(42,132,255,0.08);
+  border: 1.5px solid rgba(42,132,255,0.25);
+  font-size: 0.86rem; color: var(--ink-dim); line-height: 1.6;
+  position: relative;
+}
+.gdb-info-box p { margin-bottom: 6px; }
+.gdb-info-box strong { color: var(--ink); }
+.gdb-info-close {
+  position: absolute; top: 8px; right: 8px;
+  background: none; border: none; cursor: pointer;
+  color: var(--ink-ghost); font-size: 0.8rem;
+  transition: color 0.15s;
+}
+.gdb-info-close:hover { color: var(--ink); }
+.gdb-info-cta {
+  display: inline-block; margin-top: 8px;
+  font-family: var(--font-mono); font-size: 0.75rem; font-weight: 700;
+  color: var(--sky); background: none; border: none; cursor: pointer;
+  text-decoration: underline; padding: 0;
+  transition: opacity 0.15s;
+}
+.gdb-info-cta:hover { opacity: 0.7; }
+
 .toggle-hint {
   font-size: 0.78rem;
   color: var(--ink-ghost);
   font-weight: 400;
 }
 
-/* ── Result cards with download button ──────────────────────── */
+/* ── Result cards ────────────────────────────────────────────── */
 .result-card { position: relative; overflow: visible; }
 
-.result-download-btn {
+/* Download button — always visible at top-right */
+.result-download-btn,
+.result-zoom-btn {
   position: absolute;
-  top: 8px; right: 8px;
-  width: 30px; height: 30px;
+  width: 32px; height: 32px;
   border-radius: 50%;
   background: var(--surface);
   border: 1.5px solid var(--border-strong);
   color: var(--ink);
-  font-size: 0.9rem;
   cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   box-shadow: 2px 2px 0 var(--shadow-hard);
-  opacity: 0;
-  transform: translateY(-4px);
-  transition: opacity 0.18s, transform 0.18s, background 0.15s;
+  transition: background 0.15s, transform 0.18s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.18s;
   z-index: 3;
 }
-.result-card:hover .result-download-btn {
-  opacity: 1;
-  transform: translateY(0);
+.result-download-btn {
+  top: 8px; right: 8px;
+}
+.result-zoom-btn {
+  top: 8px; right: 46px;
 }
 .result-download-btn:hover {
   background: var(--lime);
   border-color: var(--lime-dim);
+  transform: translate(-1px,-1px);
+  box-shadow: 3px 3px 0 var(--shadow-hard);
+}
+.result-zoom-btn:hover {
+  background: var(--sky);
+  border-color: var(--sky);
+  color: white;
+  transform: translate(-1px,-1px);
+  box-shadow: 3px 3px 0 var(--shadow-hard);
 }
 
-/* ── Empty state with pulse animation ───────────────────────── */
+/* ── Empty state pulse ───────────────────────────────────────── */
 .search-empty-state { position: relative; }
 
 .search-empty-visual {
@@ -182,10 +344,12 @@
 @media (max-width: 600px) {
   .search-page-wrap    { padding: 16px; }
   .search-control-card { padding: 20px 16px; }
-  .search-drop         { height: 200px; }
+  .search-drop         { height: 180px; }
   .results-head        { flex-direction: column; align-items: flex-start; gap: 8px; }
   .search-hint-pills   { gap: 6px; }
   .hint-pill           { font-size: 0.65rem; padding: 5px 10px; }
   .face-warn-modal     { padding: 28px 20px 22px; }
   .face-warn-actions   { flex-direction: column; }
+  .result-zoom-btn     { display: none; }
+  .result-download-btn { opacity: 1; right: 8px; }
 }

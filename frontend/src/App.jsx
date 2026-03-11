@@ -2,17 +2,18 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
 import { supabase } from './supabaseClient';
+import { GlobalDBProvider } from './context/GlobalDBContext';
 
-import Home     from './components/Home';
-import Search   from './components/Search';
-import Upload   from './components/Upload';
-import Settings from './components/Settings';
-import Blog     from './components/Blog';
-import Docs     from './components/Docs';
+
+import Home         from './components/Home';
+import Search       from './components/Search';
+import Upload       from './components/Upload';
+import Settings     from './components/Settings';
+import Blog         from './components/Blog';
+import Docs         from './components/Docs';
+import FileExplorer from './components/FileExplorer';
 
 const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
-// Guest keys live ONLY on the HF Space backend as env vars (never in the browser).
-// Frontend sends empty strings for guests — backend fills in from env vars.
 
 /* ── tiny sound engine ───────────────────────────────────────── */
 const snd = (() => {
@@ -44,7 +45,13 @@ function LoginModal({ onClose }) {
   const [loading, setLoading] = useState(false);
   const handleGoogle = async () => {
     snd.click(); setLoading(true);
-    await supabase.auth.signInWithOAuth({ provider: 'google' });
+    await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        // Request Drive scope so provider_token includes Drive access
+        scopes: 'https://www.googleapis.com/auth/drive.readonly',
+      }
+    });
     setLoading(false);
   };
   useEffect(() => {
@@ -62,7 +69,7 @@ function LoginModal({ onClose }) {
           <span className="login-modal-logo-icon">🔍</span>
         </div>
         <h2 className="login-modal-title">Sign in to Enterprise Lens</h2>
-        <p className="login-modal-desc">Access your private vector indexes, manage API keys, and upload image collections.</p>
+        <p className="login-modal-desc">Access your private vector indexes, manage API keys, upload image collections, and browse your files.</p>
         <button className="login-google-btn" onClick={handleGoogle} disabled={loading}>
           {loading
             ? <span className="login-spinner"/>
@@ -77,6 +84,7 @@ function LoginModal({ onClose }) {
         </button>
         <p className="login-modal-fine">
           By signing in you agree to our <a href="#">Terms</a> and <a href="#">Privacy Policy</a>.
+          Google Drive access is requested for importing images.
         </p>
       </div>
     </div>
@@ -90,10 +98,7 @@ export default function App() {
   const [activeTab,        setActiveTab]        = useState('home');
   const [categories,       setCategories]       = useState([]);
 
-  // These are the ACTIVE keys used for all API calls.
-  // '' = guest mode — backend uses HF Space DEFAULT_* env vars
-  // For PRO users → their own keys loaded from Supabase
-  // These are NEVER leaked to each other — see the session useEffect below.
+  // Active API keys — managed by GlobalDBContext
   const [pineconeKey,      setPineconeKey]      = useState('');
   const [cloudinarySecret, setCloudinarySecret] = useState('');
 
@@ -112,7 +117,7 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(null), 3800);
   };
 
-  // ── Auth listener ─────────────────────────────────────────────
+  // ── Auth listener ──────────────────────────────────────────────
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
@@ -122,71 +127,27 @@ export default function App() {
         showToast(`👋 Welcome back, ${name}!`, 'welcome');
       }
       if (event === 'SIGNED_OUT') {
-        // Clear PRO keys synchronously — cloudinarySecret becoming ''
-        // will trigger the useEffect above which re-fetches guest folders
         setPineconeKey('');
         setCloudinarySecret('');
-        // Note: do NOT call setCategories([]) here — the useEffect on
-        // cloudinarySecret will fire fetchCategories('') and repopulate
-        // with the guest/demo folders from the backend's DEFAULT_CLOUDINARY_URL
       }
     });
     return () => subscription.unsubscribe();
   }, []);
 
-  // ── Load PRO keys when session changes ───────────────────────
-  useEffect(() => {
-    if (session) {
-      // Logged-in: load THIS user's own keys from Supabase
-      supabase.from('user_settings')
-        .select('pinecone_key,cloudinary_secret')
-        .eq('user_id', session.user.id)
-        .single()
-        .then(({ data }) => {
-          // If user has saved keys → use them. Otherwise fall back to guest keys
-          // so they can still browse the demo data while they set up their own.
-          setPineconeKey(data?.pinecone_key || '');
-          setCloudinarySecret(data?.cloudinary_secret || '');
-        });
-    } else {
-      // Not logged in → empty strings, backend uses DEFAULT_* env vars for guest
-      // Setting cloudinarySecret to '' triggers fetchCategories('') via useEffect
-      // which repopulates categories with demo/guest folders
-      setPineconeKey('');
-      setCloudinarySecret('');
-    }
-  }, [session]);
-
-  // ── Fetch categories ─────────────────────────────────────────
-  // Always calls the backend — even with empty URL (guest mode).
-  // Backend uses DEFAULT_CLOUDINARY_URL env var when url is empty → shows demo folders.
-  // PRO users send their own URL → shows their own folders.
-  // Takes explicit cldUrl arg to avoid stale closure reads.
+  // ── Fetch categories ───────────────────────────────────────────
   const fetchCategories = async (cldUrl) => {
     const url = (cldUrl !== undefined ? cldUrl : cloudinarySecret) || '';
     try {
       const fd = new FormData();
-      fd.append("user_cloudinary_url", url);   // empty string for guests — backend handles it
+      fd.append("user_cloudinary_url", url);
       const res = await fetch(`${API_BASE_URL}/api/categories`, { method: 'POST', body: fd });
       if (res.ok) { const d = await res.json(); setCategories(d.categories || []); }
     } catch {}
   };
 
-  // Re-fetch whenever cloudinarySecret changes:
-  // • App load ('' → guest folders from DEFAULT_CLOUDINARY_URL)
-  // • PRO login ('' → user's own URL → their folders)
-  // • PRO logout (user's URL → '' → back to guest folders)
-  useEffect(() => {
-    fetchCategories(cloudinarySecret);
-  }, [cloudinarySecret]);
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    try { localStorage.setItem('el-theme', theme); } catch {}
-  }, [theme]);
-
+  useEffect(() => { fetchCategories(cloudinarySecret); }, [cloudinarySecret]);
+  useEffect(() => { document.documentElement.setAttribute('data-theme', theme); try { localStorage.setItem('el-theme', theme); } catch {} }, [theme]);
   useEffect(() => { if (selectedImageUrl) setZoomScale(1); }, [selectedImageUrl]);
-
   useEffect(() => {
     const h = (e) => { if (blogRef.current && !blogRef.current.contains(e.target)) setBlogDdOpen(false); };
     document.addEventListener('mousedown', h);
@@ -205,43 +166,39 @@ export default function App() {
   ];
 
   return (
+    <GlobalDBProvider
+      session={session}
+      pineconeKey={pineconeKey}
+      cloudinarySecret={cloudinarySecret}
+      setPineconeKey={setPineconeKey}
+      setCloudinarySecret={setCloudinarySecret}
+    >
     <div className="app-root">
-      {/* ════════════════════════════════════════════════════════
-          SINGLE NAVBAR — only one in the entire app
-      ════════════════════════════════════════════════════════ */}
+      {/* ── NAVBAR ────────────────────────────────────────────── */}
       <header className="app-navbar">
-        {/* Logo */}
         <button className="nav-logo-btn" onClick={() => nav('home')}>
           <span className="nav-logo-mark">🔍</span>
           <span className="nav-logo-word">Enterprise<em>Lens</em></span>
           {session && <span className="nav-pro-badge">PRO</span>}
         </button>
 
-        {/* Centre links */}
         <nav className="nav-centre">
           {[
             {tab:'home',   label:'🏠 Home'},
             {tab:'search', label:'🔍 Search'},
             {tab:'upload', label:'☁️ Upload'},
           ].map(({tab,label}) => (
-            <button
-              key={tab}
-              className={`nav-link${activeTab===tab?' active':''}`}
-              onClick={() => nav(tab)}
-            >{label}</button>
+            <button key={tab} className={`nav-link${activeTab===tab?' active':''}`} onClick={() => nav(tab)}>{label}</button>
           ))}
 
-          {/* Blog dropdown — opens on hover */}
+          {/* Blog dropdown */}
           <div
             className={`nav-dd-wrap${blogDdOpen?' open':''}`}
             ref={blogRef}
             onMouseEnter={() => setBlogDdOpen(true)}
             onMouseLeave={() => setBlogDdOpen(false)}
           >
-            <button
-              className={`nav-link${activeTab==='blog'?' active':''}`}
-              onClick={() => nav('blog')}
-            >
+            <button className={`nav-link${activeTab==='blog'?' active':''}`} onClick={() => nav('blog')}>
               📝 Blog <span className="nav-chevron">▾</span>
             </button>
             <div className="nav-dropdown">
@@ -265,12 +222,14 @@ export default function App() {
           </div>
 
           {session && (
-            <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
+            <>
+              <button className={`nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 Files</button>
+              <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
+            </>
           )}
           <button className={`nav-link${activeTab==='docs'?' active':''}`} onClick={() => nav('docs')}>📖 Docs</button>
         </nav>
 
-        {/* Hamburger — mobile only */}
         <button
           className={`nav-hamburger${mobileMenuOpen ? ' open' : ''}`}
           onClick={() => { setMobileMenuOpen(o => !o); snd.soft(); }}
@@ -279,7 +238,6 @@ export default function App() {
           <span/><span/><span/>
         </button>
 
-        {/* Right actions */}
         <div className="nav-right">
           <button className="nav-theme-btn" onClick={toggleTheme} title={isDark?'Light mode':'Dark mode'}>
             {isDark ? '☀️' : '🌙'}
@@ -295,7 +253,11 @@ export default function App() {
                 title="Go to Settings"
                 style={{cursor:'pointer'}}
               />
-              <button className="nav-signout-btn" onClick={() => { snd.soft(); setPineconeKey(''); setCloudinarySecret(''); supabase.auth.signOut(); setActiveTab('home'); showToast('👋 See you soon! Come back anytime.', 'bye'); }}>
+              <button className="nav-signout-btn" onClick={() => {
+                snd.soft(); setPineconeKey(''); setCloudinarySecret('');
+                supabase.auth.signOut(); setActiveTab('home');
+                showToast('👋 See you soon!', 'bye');
+              }}>
                 Sign out
               </button>
             </div>
@@ -307,7 +269,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* ── MOBILE MENU DRAWER ────────────────────────────────── */}
+      {/* ── MOBILE DRAWER ─────────────────────────────────────── */}
       {mobileMenuOpen && (
         <div className="mobile-overlay" onClick={() => setMobileMenuOpen(false)}>
           <nav className="mobile-drawer" onClick={e => e.stopPropagation()}>
@@ -322,24 +284,22 @@ export default function App() {
               {tab:'blog',   label:'📝 Blog'},
               {tab:'docs',   label:'📖 Docs'},
             ].map(({tab,label}) => (
-              <button
-                key={tab}
-                className={`mobile-nav-link${activeTab===tab?' active':''}`}
-                onClick={() => nav(tab)}
-              >{label}</button>
+              <button key={tab} className={`mobile-nav-link${activeTab===tab?' active':''}`} onClick={() => nav(tab)}>{label}</button>
             ))}
             {session && (
-              <button
-                className={`mobile-nav-link${activeTab==='settings'?' active':''}`}
-                onClick={() => nav('settings')}
-              >⚙️ Settings</button>
+              <>
+                <button className={`mobile-nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 My Files</button>
+                <button className={`mobile-nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
+              </>
             )}
             <div className="mobile-drawer-divider"/>
             <div className="mobile-drawer-foot">
               {session ? (
-                <button className="mobile-signout-btn" onClick={() => { snd.soft(); setPineconeKey(''); setCloudinarySecret(''); supabase.auth.signOut(); setActiveTab('home'); setMobileMenuOpen(false); showToast('👋 See you soon!', 'bye'); }}>
-                  Sign out
-                </button>
+                <button className="mobile-signout-btn" onClick={() => {
+                  snd.soft(); setPineconeKey(''); setCloudinarySecret('');
+                  supabase.auth.signOut(); setActiveTab('home'); setMobileMenuOpen(false);
+                  showToast('👋 See you soon!', 'bye');
+                }}>Sign out</button>
               ) : (
                 <button className="mobile-signin-btn" onClick={() => { snd.open(); setShowLogin(true); setMobileMenuOpen(false); }}>
                   Sign in →
@@ -353,11 +313,12 @@ export default function App() {
       {/* ── PAGES ─────────────────────────────────────────────── */}
       <main className="app-main">
         {activeTab === 'home'     && <Home     onNavigate={nav} session={session} />}
-        {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} setSelectedImageUrl={setSelectedImageUrl} />}
-        {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} />}
+        {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} setSelectedImageUrl={setSelectedImageUrl} session={session} onNavigate={nav} />}
+        {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} session={session} onNavigate={nav} />}
         {activeTab === 'blog'     && <Blog     onNavigate={nav} />}
         {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
-        {activeTab === 'settings' && session   && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} />}
+        {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} />}
+        {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} />}
       </main>
 
       {/* ── LIGHTBOX ──────────────────────────────────────────── */}
@@ -379,5 +340,6 @@ export default function App() {
         {toast?.msg}
       </div>
     </div>
+    </GlobalDBProvider>
   );
 }

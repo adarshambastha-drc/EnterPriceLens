@@ -1,15 +1,66 @@
+// src/components/Upload.jsx
 import React, { useState, useRef, useEffect } from 'react';
 import './Upload.css';
+import GlobalDBToggle from './GlobalDBToggle';
+import { supabase } from '../supabaseClient';
 
-export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, categories, fetchCategories }) {
+// ── Google Drive Picker (same helper as Search) ────────────────
+function loadGapiScript() {
+  return new Promise((resolve) => {
+    if (window.gapi) { resolve(); return; }
+    const s = document.createElement('script');
+    s.src = 'https://apis.google.com/js/api.js';
+    s.onload = resolve;
+    document.head.appendChild(s);
+  });
+}
+
+async function openDrivePickerMulti(accessToken, onFilesPicked) {
+  await loadGapiScript();
+  await new Promise(r => window.gapi.load('picker', r));
+
+  const pickerCallback = async (data) => {
+    if (data.action !== window.google.picker.Action.PICKED) return;
+    const files = data.docs;
+    const fileObjects = await Promise.all(files.map(async (f) => {
+      const url = `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`;
+      const res  = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+      const blob = await res.blob();
+      return new File([blob], f.name, { type: blob.type || 'image/jpeg' });
+    }));
+    onFilesPicked(fileObjects);
+  };
+
+  await new Promise((resolve) => {
+    if (window.google?.picker) { resolve(); return; }
+    const s = document.createElement('script');
+    s.src = 'https://apis.google.com/js/platform.js';
+    s.onload = resolve;
+    document.head.appendChild(s);
+  });
+
+  const view = new window.google.picker.View(window.google.picker.ViewId.DOCS_IMAGES);
+  view.setMimeTypes('image/jpeg,image/png,image/webp,image/gif');
+  const picker = new window.google.picker.PickerBuilder()
+    .addView(view)
+    .setOAuthToken(accessToken)
+    .setCallback(pickerCallback)
+    .setTitle('Select images from Google Drive')
+    .enableFeature(window.google.picker.Feature.MULTISELECT_ENABLED)
+    .build();
+  picker.setVisible(true);
+}
+
+export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, categories, fetchCategories, session, onNavigate }) {
   const [uploadFiles,    setUploadFiles]    = useState([]);
   const [categoryName,   setCategoryName]   = useState('');
   const [isUploading,    setIsUploading]    = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadPreviews, setUploadPreviews] = useState([]);
-  const [detectFaces,    setDetectFaces]    = useState(false);  // ← default OFF
+  const [detectFaces,    setDetectFaces]    = useState(false);
   const [isDrag,         setIsDrag]         = useState(false);
   const [showFaceWarn,   setShowFaceWarn]   = useState(false);
+  const [driveLoading,   setDriveLoading]   = useState(false);
   const inputRef = useRef(null);
 
   useEffect(() => {
@@ -61,10 +112,33 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
   const confirmFaceOn = () => { setDetectFaces(true);  setShowFaceWarn(false); };
   const cancelFaceOn  = () => { setDetectFaces(false); setShowFaceWarn(false); };
 
+  // ── Google Drive multi-pick ────────────────────────────────
+  const handleDrivePick = async () => {
+    if (!session) return;
+    setDriveLoading(true);
+    try {
+      const accessToken = session.provider_token;
+      if (!accessToken) {
+        alert('Google Drive access requires signing in with Google. Please sign out and sign back in.');
+        setDriveLoading(false);
+        return;
+      }
+      await openDrivePickerMulti(accessToken, (files) => {
+        addFiles(files);
+        setDriveLoading(false);
+      });
+    } catch (err) {
+      console.error('Drive picker error:', err);
+      alert('Could not open Google Drive. Please try again.');
+      setDriveLoading(false);
+    }
+  };
+
   const handleUpload = async () => {
-    if (uploadFiles.length === 0 || !categoryName) return alert('Select files and enter a folder name.');
+    if (uploadFiles.length === 0 || !categoryName) return alert('Select images and enter a collection name.');
     setIsUploading(true); setUploadProgress(0);
     let done = 0;
+    const total = uploadFiles.length;
     try {
       for (const file of uploadFiles) {
         const fd = new FormData();
@@ -79,13 +153,22 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
           throw new Error(e.detail || 'Upload failed.');
         }
         done++;
-        // Set to 99% after the last file — jump to 100% only when fully done
-        setUploadProgress(done === uploadFiles.length ? 99 : Math.round((done / uploadFiles.length) * 95));
+        // Smooth progress: each file gets equal share, last file → 99 then 100
+        setUploadProgress(done === total ? 99 : Math.round((done / total) * 95));
       }
-      // Reach 100% only after everything is complete
+
+      // ── Register folder ownership in Supabase (logged-in users) ──
+      if (session) {
+        await supabase.from('user_folders').upsert({
+          user_id: session.user.id,
+          folder_name: categoryName,
+        }, { onConflict: 'user_id,folder_name' });
+      }
+
+      // Hit 100% after all done
       setUploadProgress(100);
-      await new Promise(r => setTimeout(r, 600)); // let bar visually hit 100
-      alert(`✅ Successfully uploaded ${done} images!`);
+      await new Promise(r => setTimeout(r, 500));
+      alert(`✅ Successfully uploaded ${done} image${done > 1 ? 's' : ''}!`);
       setUploadFiles([]); setCategoryName('');
       fetchCategories();
     } catch (err) { alert(`Upload failed: ${err.message}`); }
@@ -95,7 +178,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
   return (
     <div className="center-wrap page-fade">
 
-      {/* Face warning modal */}
+      {/* ── Face warning modal ──────────────────────────────── */}
       {showFaceWarn && (
         <div className="face-warn-overlay" onClick={cancelFaceOn}>
           <div className="face-warn-modal" onClick={e => e.stopPropagation()}>
@@ -110,7 +193,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
               upload time by <strong>3–8× per image</strong>.
             </p>
             <p className="face-warn-body" style={{marginTop:'10px'}}>
-              ✅ <strong>Only enable this</strong> if your database contains <strong>human faces</strong> you want to search by identity.
+              ✅ <strong>Only enable this</strong> if your collection contains <strong>human faces</strong> you want to search by identity.
             </p>
             <div className="face-warn-actions">
               <button className="face-warn-cancel" onClick={cancelFaceOn}>Keep it Off</button>
@@ -121,24 +204,36 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
       )}
 
       <div className="center-card">
-        <div className="glass-card">
-          <div style={{marginBottom:'32px', textAlign:'center'}}>
-            <span className="section-eyebrow">// data ingestion</span>
-            <h2 className="section-h2">Upload <span>Images</span></h2>
-            <p className="section-sub">Vectorize images or entire folders into your Pinecone index.</p>
+        <div className="glass-card upload-glass">
+
+          {/* ── Header ─────────────────────────────────────── */}
+          <div className="upload-header">
+            <div>
+              <span className="section-eyebrow">// data ingestion</span>
+              <h2 className="section-h2">Upload <span>Collection</span></h2>
+              <p className="section-sub">Vectorize images into your Pinecone index for AI-powered search.</p>
+            </div>
+            {/* DB Mode toggle */}
+            <div className="upload-db-toggle">
+              <GlobalDBToggle
+                session={session}
+                onNavigateSettings={() => onNavigate?.('settings')}
+              />
+            </div>
           </div>
 
           <div className="upload-form-grid">
-            {/* Left: folder */}
+
+            {/* ── Left: Collection config ────────────────────── */}
             <div className="upload-left-col">
-              <label className="field-label">📁 Create or Pick a Folder</label>
+              <label className="field-label">📁 Target Collection</label>
               <p className="upload-folder-hint">
-                Name a new folder to upload into, or pick an existing one from your Cloudinary database.
+                Name a new collection or pick an existing one from your Cloudinary library.
               </p>
               <input
                 type="text"
                 className="field-input"
-                placeholder="e.g. wildlife-2025, employee-faces…"
+                placeholder="e.g. wildlife-2025, product-shots…"
                 value={categoryName}
                 onChange={(e) => setCategoryName(e.target.value)}
                 style={{marginBottom:'16px'}}
@@ -146,19 +241,20 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
               {categories.length > 0 && (
                 <div>
                   <label className="field-label" style={{fontSize:'0.82rem',color:'var(--ink-ghost)'}}>
-                    Or pick from your existing Cloudinary folders:
+                    Or pick an existing collection:
                   </label>
                   <select
                     className="field-select"
                     value={categories.includes(categoryName) ? categoryName : ''}
                     onChange={(e) => setCategoryName(e.target.value)}
                   >
-                    <option value="" disabled>— Choose a folder —</option>
+                    <option value="" disabled>— Choose a collection —</option>
                     {categories.map(c => <option key={c} value={c}>📁 {c}</option>)}
                   </select>
                 </div>
               )}
 
+              {/* Face recognition toggle */}
               <div className="toggle-row" style={{marginTop:'20px', opacity:isUploading?0.5:1, pointerEvents:isUploading?'none':'auto'}}>
                 <input type="checkbox" id="uploadFaceToggle" checked={detectFaces} onChange={handleFaceToggle} disabled={isUploading} />
                 <label htmlFor="uploadFaceToggle">
@@ -166,9 +262,36 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
                   <span className="toggle-hint"> (slower)</span>
                 </label>
               </div>
+
+              {/* Google Drive button */}
+              {session && (
+                <button
+                  className="drive-pick-btn"
+                  onClick={handleDrivePick}
+                  disabled={driveLoading || isUploading}
+                  type="button"
+                  style={{marginTop:'4px'}}
+                >
+                  {driveLoading ? (
+                    <><span className="upload-spinner" /> Connecting to Drive…</>
+                  ) : (
+                    <>
+                      <svg width="16" height="16" viewBox="0 0 87.3 78" style={{flexShrink:0}}>
+                        <path d="M6.6 66.85l3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3L27.5 53H0c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
+                        <path d="M43.65 25L29.9 0c-1.35.8-2.5 1.9-3.3 3.3L1.2 48.5c-.8 1.4-1.2 2.95-1.2 4.5h27.5z" fill="#00ac47"/>
+                        <path d="M73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75L85.1 57.5c.8-1.4 1.2-2.95 1.2-4.5H58.8l5.85 11.65z" fill="#ea4335"/>
+                        <path d="M43.65 25L57.4 0H29.9z" fill="#00832d"/>
+                        <path d="M58.8 53H86.3l-28.7-48.5c-1.35-.8-2.9-1.2-4.5-1.2H43.65L58.8 53z" fill="#2684fc"/>
+                        <path d="M27.5 53l-13.75 23.8c1.6.4 3.25.65 4.95.65h50c1.7 0 3.35-.25 4.95-.65L58.8 53z" fill="#ffba00"/>
+                      </svg>
+                      Import from Google Drive
+                    </>
+                  )}
+                </button>
+              )}
             </div>
 
-            {/* Right: drop zone */}
+            {/* ── Right: Drop zone ───────────────────────────── */}
             <div>
               <label className="field-label">Images or Folders</label>
               <div
@@ -210,6 +333,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
             </div>
           </div>
 
+          {/* ── Progress / Upload button ───────────────────── */}
           {isUploading ? (
             <div className="progress-wrap">
               <div className="progress-head">
@@ -221,7 +345,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
               </div>
               <p className="progress-sub">
                 {uploadProgress < 100
-                  ? `Processing image ${Math.ceil((uploadProgress / 95) * uploadFiles.length)} of ${uploadFiles.length}…`
+                  ? `Processing image ${Math.min(Math.ceil((uploadProgress / 95) * uploadFiles.length), uploadFiles.length)} of ${uploadFiles.length}…`
                   : '✅ Finalising upload…'}
               </p>
             </div>
@@ -232,7 +356,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
               onClick={handleUpload}
               disabled={uploadFiles.length === 0 || !categoryName}
             >
-              ☁️  Process &amp; Upload {uploadFiles.length > 0 ? `${uploadFiles.length} Images` : 'Batch'}
+              ☁️  Vectorize &amp; Upload {uploadFiles.length > 0 ? `${uploadFiles.length} Image${uploadFiles.length > 1 ? 's' : ''}` : 'Collection'}
             </button>
           )}
         </div>

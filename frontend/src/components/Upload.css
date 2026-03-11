@@ -1,4 +1,18 @@
 /* Upload.css */
+.upload-glass { padding: 36px; }
+
+.upload-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 32px;
+  padding-bottom: 28px;
+  border-bottom: 1.5px dashed var(--border);
+  flex-wrap: wrap;
+}
+.upload-db-toggle { flex-shrink: 0; min-width: 220px; }
+
 .upload-form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -6,6 +20,8 @@
 }
 @media (max-width: 780px) {
   .upload-form-grid { grid-template-columns: 1fr; gap: 20px; }
+  .upload-header    { flex-direction: column; }
+  .upload-db-toggle { min-width: 100%; }
 }
 
 .upload-drop { height: 220px; margin-bottom: 0; }
@@ -42,34 +58,36 @@
 }
 .upload-clear-btn:hover { transform:scale(1.1); background:#dc2626; }
 
-/* Settings extras */
-.settings-user-row {
-  display:flex; align-items:center; gap:14px;
-  padding:16px; border-radius:var(--radius-md);
-  background:var(--surface-2); margin-bottom:24px;
-  border:1px solid var(--border);
+/* Google Drive button */
+.drive-pick-btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; padding: 11px 16px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--font-ui); font-size: 0.9rem; font-weight: 600;
+  cursor: pointer; margin-bottom: 0;
+  box-shadow: 2px 2px 0 var(--shadow-soft);
+  transition: transform 0.18s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.18s, background 0.15s;
 }
-.settings-avatar {
-  width:44px; height:44px; border-radius:50%;
-  border:2px solid var(--border-strong); object-fit:cover;
-  box-shadow:2px 2px 0 var(--shadow-hard);
+.drive-pick-btn:hover:not(:disabled) {
+  transform: translate(-2px,-2px);
+  box-shadow: 4px 4px 0 var(--shadow-hard);
+  background: var(--surface);
 }
-.settings-user-name  { font-weight:700; color:var(--ink); font-size:0.95rem; transition:color 0.35s; }
-.settings-user-email { font-family:var(--font-mono); font-size:0.72rem; color:var(--ink-ghost); margin-top:2px; transition:color 0.35s; }
+.drive-pick-btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
-.settings-divider { height:1px; background:var(--border); margin:0 0 24px; }
-.settings-hint { font-size:0.8rem; color:var(--ink-ghost); margin-top:7px; line-height:1.5; transition:color 0.35s; }
-
-.settings-msg {
-  padding:13px 16px; border-radius:var(--radius-md);
-  font-family:var(--font-mono); font-size:0.82rem; font-weight:500;
-  margin-bottom:18px; border:1.5px solid;
+.upload-spinner {
+  width:14px; height:14px; border-radius:50%;
+  border:2px solid rgba(0,0,0,0.2);
+  border-top-color:var(--ink);
+  animation:spinU 0.7s linear infinite;
+  flex-shrink:0; display:inline-block;
 }
-.settings-msg-ok  { background:rgba(40,232,158,0.1); color:#159460; border-color:rgba(40,232,158,0.3); }
-.settings-msg-err { background:rgba(255,85,51,0.1); color:var(--coral); border-color:rgba(255,85,51,0.3); }
-[data-theme="dark"] .settings-msg-ok  { color:var(--mint); }
-[data-theme="dark"] .settings-msg-err { color:#ff7a60; }
-/* ── Upload extras ───────────────────────────────────────────── */
+@keyframes spinU { to{transform:rotate(360deg)} }
+
+/* Folder hint */
 .upload-folder-hint {
   font-size: 0.8rem;
   color: var(--ink-ghost);
@@ -92,7 +110,7 @@
   text-align: center;
 }
 
-/* Face warning modal — shared with Search */
+/* Face warning modal */
 .face-warn-overlay {
   position: fixed; inset: 0; z-index: 9800;
   background: rgba(0,0,0,0.6);
