@@ -1,20 +1,15 @@
 // src/context/GlobalDBContext.jsx
-// Manages the Personal ↔ Guest (Default) DB mode toggle.
-// Provides useGlobalDB() hook to all children.
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 
 const GlobalDBContext = createContext(null);
 
 export function GlobalDBProvider({ children, session, pineconeKey, cloudinarySecret, setPineconeKey, setCloudinarySecret }) {
-  // isPersonalMode = true → use user's own keys
-  // isPersonalMode = false → use server default (guest) keys
-  const [isPersonalMode, setIsPersonalMode] = useState(false);
-  const [hasPersonalKeys, setHasPersonalKeys] = useState(false);
+  const [isPersonalMode,   setIsPersonalMode]   = useState(false);
+  const [hasPersonalKeys,  setHasPersonalKeys]  = useState(false);
   const [personalPinecone, setPersonalPinecone] = useState('');
   const [personalCloudinary, setPersonalCloudinary] = useState('');
 
-  // Load user's saved keys whenever session changes
   useEffect(() => {
     if (!session) {
       setIsPersonalMode(false);
@@ -37,7 +32,6 @@ export function GlobalDBProvider({ children, session, pineconeKey, cloudinarySec
         setPersonalCloudinary(cld);
         const hasKeys = !!(pc && cld);
         setHasPersonalKeys(hasKeys);
-        // Auto-switch to personal mode if keys exist
         if (hasKeys) {
           setIsPersonalMode(true);
           setPineconeKey(pc);
@@ -51,19 +45,17 @@ export function GlobalDBProvider({ children, session, pineconeKey, cloudinarySec
   }, [session]);
 
   const toggleMode = (wantPersonal) => {
-    if (wantPersonal && !hasPersonalKeys) return; // Guard — caller should check first
+    if (wantPersonal && !hasPersonalKeys) return;
     setIsPersonalMode(wantPersonal);
     if (wantPersonal) {
       setPineconeKey(personalPinecone);
       setCloudinarySecret(personalCloudinary);
     } else {
-      // Guest mode — empty strings → backend uses DEFAULT_* env vars
       setPineconeKey('');
       setCloudinarySecret('');
     }
   };
 
-  // Called by Settings after saving new keys, to keep context in sync
   const refreshPersonalKeys = async () => {
     if (!session) return;
     const { data } = await supabase
