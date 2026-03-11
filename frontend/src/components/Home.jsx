@@ -89,7 +89,7 @@ const FEATURED_BLOGS = [
 
 const SOCIALS = [
   { cls:'github',     icon:'🐙', platform:'GitHub',       handle:'Adarsh-Works-In-Data',    href:'https://github.com/Adarsh-Works-In-Data' },
-  { cls:'huggingface',icon:'🤗', platform:'Hugging Face', handle:'adarsh-worksindata',       href:'https://huggingface.co/adarsh-worksindata' },
+  { cls:'huggingface',icon:'🤗', platform:'Hugging Face', handle:'AdarshDRC',                href:'https://huggingface.co/AdarshDRC' },
   { cls:'linkedin',   icon:'💼', platform:'LinkedIn',     handle:'adarsh-ambastha',          href:'https://www.linkedin.com/in/adarsh-ambastha-05b2601a6/' },
   { cls:'email',      icon:'✉️',  platform:'Email',        handle:'adarshworksindata@gmail.com', href:'mailto:adarshworksindata@gmail.com' },
 ];
@@ -150,8 +150,34 @@ function HomeBlogModal({ post, onClose }) {
 /* ═══════════════════════════════════════════════════════════════
    HOME PAGE
 ═══════════════════════════════════════════════════════════════ */
-export default function Home({ onNavigate }) {
-  const [activeBlog, setActiveBlog] = useState(null);
+/* ─── Greeting helper ─────────────────────────────────────────── */
+function getGreeting() {
+  const h = new Date().getHours();
+  if (h >= 5  && h < 12) return { text: 'Good Morning',   emoji: '🌅' };
+  if (h >= 12 && h < 17) return { text: 'Good Afternoon', emoji: '☀️'  };
+  if (h >= 17 && h < 21) return { text: 'Good Evening',   emoji: '🌆' };
+  return                          { text: 'Good Night',    emoji: '🌙' };
+}
+
+export default function Home({ onNavigate, session }) {
+  const [activeBlog,     setActiveBlog]     = useState(null);
+  const [bannerVisible,  setBannerVisible]  = useState(false);
+  const [bannerDismissed,setBannerDismissed]= useState(false);
+
+  /* show banner whenever a session arrives (login event) */
+  useEffect(() => {
+    if (session && !bannerDismissed) {
+      setBannerVisible(true);
+      const t = setTimeout(() => setBannerVisible(false), 7000);
+      return () => clearTimeout(t);
+    }
+    if (!session) {
+      setBannerVisible(false);
+      setBannerDismissed(false);
+    }
+  }, [session]);
+
+  const dismissBanner = () => { setBannerVisible(false); setBannerDismissed(true); };
 
   /* reveal refs */
   const archTitleRef = useReveal(0.1);
@@ -165,6 +191,25 @@ export default function Home({ onNavigate }) {
 
   return (
     <div className="home-view animate-fade-in">
+
+      {/* ══ WELCOME BANNER ══════════════════════════════════════ */}
+      {session && (
+        <div className={`welcome-banner${bannerVisible ? ' visible' : ''}`}>
+          <div className="wb-inner">
+            <span className="wb-emoji">{getGreeting().emoji}</span>
+            <div className="wb-text">
+              <span className="wb-greeting">{getGreeting().text},</span>
+              <span className="wb-name">
+                {session.user.user_metadata?.full_name?.split(' ')[0]
+                  || session.user.email?.split('@')[0]
+                  || 'there'}! 👋
+              </span>
+              <span className="wb-sub">Welcome back to Enterprise Lens. Your search engine is ready.</span>
+            </div>
+            <button className="wb-dismiss" onClick={dismissBanner} aria-label="Dismiss">✕</button>
+          </div>
+        </div>
+      )}
 
       {/* ══ HERO ════════════════════════════════════════════════ */}
       <section className="home-hero reveal-hero is-visible">
@@ -361,12 +406,16 @@ export default function Home({ onNavigate }) {
           <div className="social-inner">
             <div className="social-left">
               <span className="social-eyebrow">// the builder</span>
-              <h2 className="social-title">A lost <em>SOUL</em><br />navigating back<br />to home ☁️👼</h2>
+              <h2 className="social-title">Building <em>AI</em><br />that actually<br />ships 🚀</h2>
               <p className="social-desc">
-                On the way back to home I have pounded my brain cells with a lot of <strong>Data Science</strong> while pursuing my Masters &amp; <strong>Computer Science</strong> while pursuing my Bachelors.
+                AI Engineer with a foundation in <strong>Data Science</strong> (Masters) and
+                <strong> Computer Science</strong> (Bachelors), focused on shipping
+                production-ready machine learning systems.
               </p>
               <p className="social-desc" style={{marginTop:'12px'}}>
-                Cause of so much pounding, my nerves are trained to make <strong>Practical AI solutions</strong> and push production-ready code. Currently using these trained neurons to serve <strong>DRC Systems as an AI Intern</strong>. I also serve the community by giving out <strong>Lectures on AI, ML and Data Visualisation</strong>. 🐧
+                Currently building intelligent vision systems at <strong>DRC Systems</strong>.
+                Passionate about <strong>practical AI</strong> — vector search, computer vision,
+                and making complex models accessible to everyone. 🐧
               </p>
             </div>
             <div className="social-right">
@@ -392,9 +441,12 @@ export default function Home({ onNavigate }) {
       <footer className="app-footer reveal-slideup" ref={footerRef}>
         <div className="footer-left">
           <span className="footer-mascot">🦦</span>
-          <p className="footer-text">Designed &amp; engineered by <span className="author-name">Adarsh</span></p>
+          <p className="footer-text">
+            With the Grace of <span className="author-name">Guru Gopal &amp; Gauranga</span>
+            <br />Designed &amp; Engineered by <span className="author-name">Adarsh</span>
+          </p>
         </div>
-        <span className="footer-right">Enterprise Lens · v2.0 · 2025</span>
+        <span className="footer-right">Enterprise Lens · v2.0 · 2026</span>
       </footer>
 
       {/* ══ INLINE BLOG MODAL ═══════════════════════════════════ */}

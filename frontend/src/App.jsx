@@ -341,7 +341,7 @@ export default function App() {
 
       {/* ── PAGES ─────────────────────────────────────────────── */}
       <main className="app-main">
-        {activeTab === 'home'     && <Home     onNavigate={nav} />}
+        {activeTab === 'home'     && <Home     onNavigate={nav} session={session} />}
         {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} setSelectedImageUrl={setSelectedImageUrl} />}
         {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} />}
         {activeTab === 'blog'     && <Blog     onNavigate={nav} />}
