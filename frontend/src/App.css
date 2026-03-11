@@ -770,3 +770,136 @@ input[type="range"].styled-range {
 .app-toast.bye {
   background: var(--surface-2); color: var(--ink-dim);
 }
+/* ═══════════════════════════════════════════════════════════════
+   NAVBAR DB TOGGLE
+═══════════════════════════════════════════════════════════════ */
+.nav-db-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.nav-db-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 8px;
+  border-radius: 20px;
+  border: 2px solid var(--border-strong);
+  background: var(--surface);
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-dim);
+  transition: all 0.22s cubic-bezier(0.34,1.56,0.64,1);
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 var(--shadow-soft);
+}
+.nav-db-toggle:hover:not(.locked) {
+  transform: translate(-1px,-1px);
+  box-shadow: 3px 3px 0 var(--shadow-hard);
+}
+
+/* Personal mode — lime accent */
+.nav-db-toggle.personal {
+  border-color: var(--lime-dim);
+  background: rgba(201,246,60,0.12);
+  color: var(--ink);
+}
+[data-theme="dark"] .nav-db-toggle.personal {
+  background: rgba(201,246,60,0.1);
+}
+
+/* Guest mode — sky accent */
+.nav-db-toggle.guest {
+  border-color: rgba(42,132,255,0.4);
+  background: rgba(42,132,255,0.07);
+  color: var(--ink-dim);
+}
+
+/* Locked state */
+.nav-db-toggle.locked {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.nav-db-icon  { font-size: 0.95rem; flex-shrink: 0; }
+.nav-db-label { letter-spacing: 0.3px; }
+.nav-db-lock  { font-size: 0.7rem; opacity: 0.7; }
+
+/* Toggle track + thumb */
+.nav-db-track {
+  width: 28px; height: 16px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  position: relative;
+  flex-shrink: 0;
+  transition: background 0.22s, border-color 0.22s;
+}
+.nav-db-toggle.personal .nav-db-track {
+  background: var(--lime);
+  border-color: var(--lime-dim);
+}
+.nav-db-toggle.guest .nav-db-track {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.nav-db-thumb {
+  position: absolute;
+  top: 2px;
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: var(--ink-ghost);
+  transition: transform 0.22s cubic-bezier(0.34,1.56,0.64,1), background 0.22s;
+  left: 2px;
+}
+.nav-db-toggle.personal .nav-db-thumb {
+  transform: translateX(12px);
+  background: #18110a;
+}
+.nav-db-toggle.guest .nav-db-thumb {
+  transform: translateX(0);
+  background: var(--sky);
+}
+
+/* Tooltip */
+.nav-db-tooltip {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  color: var(--ink-dim);
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.15), 3px 3px 0 var(--shadow-hard);
+  z-index: 9000;
+  animation: tooltipIn 0.2s cubic-bezier(0.22,1,0.36,1);
+}
+@keyframes tooltipIn {
+  from { opacity:0; transform:translateY(-6px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+.nav-db-tip-link {
+  background: none; border: none; cursor: pointer; padding: 0;
+  font-family: inherit; font-size: inherit;
+  color: var(--coral); font-weight: 700;
+  text-decoration: underline;
+  transition: opacity 0.15s;
+}
+.nav-db-tip-link:hover { opacity: 0.75; }
+
+/* Hide toggle label on small screens */
+@media (max-width: 1100px) {
+  .nav-db-label { display: none; }
+  .nav-db-toggle { padding: 6px 8px; gap: 5px; }
+}
+@media (max-width: 900px) {
+  .nav-db-wrap { display: none; }
+}

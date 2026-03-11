@@ -4,10 +4,9 @@ import { supabase } from '../supabaseClient';
 import { useGlobalDB } from '../context/GlobalDBContext';
 import './Settings.css';
 
-
 export default function Settings({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret, onNavigate }) {
   const [activeTab, setActiveTab] = useState('profile');
-  const { refreshPersonalKeys } = useGlobalDB();
+  const { isPersonalMode, refreshPersonalKeys } = useGlobalDB();
 
   return (
     <div className="settings-page page-fade">
@@ -20,12 +19,11 @@ export default function Settings({ session, API_BASE_URL, pineconeKey, setPineco
       </div>
 
       <div className="settings-body">
-        {/* ── Tab bar ──────────────────────────────────────── */}
         <div className="settings-tab-bar">
           {[
-            { id: 'profile',   icon: '👤', label: 'Profile'       },
-            { id: 'config',    icon: '⚙️',  label: 'Configuration' },
-            { id: 'danger',    icon: '🔥', label: 'Danger Zone'   },
+            { id: 'profile', icon: '👤', label: 'Profile'       },
+            { id: 'config',  icon: '⚙️',  label: 'Configuration' },
+            { id: 'danger',  icon: '🔥', label: 'Danger Zone'   },
           ].map(t => (
             <button
               key={t.id}
@@ -38,11 +36,31 @@ export default function Settings({ session, API_BASE_URL, pineconeKey, setPineco
           ))}
         </div>
 
-        {/* ── Tab content ──────────────────────────────────── */}
         <div className="settings-tab-content">
-          {activeTab === 'profile'  && <ProfileTab   session={session} />}
-          {activeTab === 'config'   && <ConfigTab    session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} refreshPersonalKeys={refreshPersonalKeys} onNavigate={onNavigate} />}
-          {activeTab === 'danger'   && <DangerTab    session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} onNavigate={onNavigate} />}
+          {activeTab === 'profile' && <ProfileTab session={session} />}
+          {activeTab === 'config'  && (
+            <ConfigTab
+              session={session}
+              API_BASE_URL={API_BASE_URL}
+              pineconeKey={pineconeKey}
+              setPineconeKey={setPineconeKey}
+              cloudinarySecret={cloudinarySecret}
+              setCloudinarySecret={setCloudinarySecret}
+              refreshPersonalKeys={refreshPersonalKeys}
+              isPersonalMode={isPersonalMode}
+              onNavigate={onNavigate}
+            />
+          )}
+          {activeTab === 'danger' && (
+            <DangerTab
+              session={session}
+              API_BASE_URL={API_BASE_URL}
+              pineconeKey={pineconeKey}
+              cloudinarySecret={cloudinarySecret}
+              isPersonalMode={isPersonalMode}
+              onNavigate={onNavigate}
+            />
+          )}
         </div>
       </div>
     </div>
@@ -53,10 +71,10 @@ export default function Settings({ session, API_BASE_URL, pineconeKey, setPineco
    TAB 1 — PROFILE
 ═══════════════════════════════════════════════════════════════ */
 function ProfileTab({ session }) {
-  const [displayName, setDisplayName] = useState(session?.user?.user_metadata?.full_name || '');
-  const [avatarUrl,   setAvatarUrl]   = useState(session?.user?.user_metadata?.avatar_url || '');
-  const [isSaving,    setIsSaving]    = useState(false);
-  const [msg,         setMsg]         = useState('');
+  const [displayName,   setDisplayName]   = useState(session?.user?.user_metadata?.full_name || '');
+  const [avatarUrl,     setAvatarUrl]     = useState(session?.user?.user_metadata?.avatar_url || '');
+  const [isSaving,      setIsSaving]      = useState(false);
+  const [msg,           setMsg]           = useState('');
   const [avatarPreview, setAvatarPreview] = useState(null);
   const fileRef = useRef(null);
 
@@ -64,15 +82,10 @@ function ProfileTab({ session }) {
     const file = e.target.files?.[0];
     if (!file) return;
     setAvatarPreview(URL.createObjectURL(file));
-
-    // Upload to Supabase Storage
     const ext  = file.name.split('.').pop();
     const path = `${session.user.id}/avatar.${ext}`;
-    const { error: upErr } = await supabase.storage
-      .from('avatars')
-      .upload(path, file, { upsert: true });
+    const { error: upErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true });
     if (upErr) { setMsg('❌ Avatar upload failed: ' + upErr.message); return; }
-
     const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(path);
     setAvatarUrl(publicUrl);
   };
@@ -80,26 +93,11 @@ function ProfileTab({ session }) {
   const handleSave = async () => {
     setIsSaving(true); setMsg('');
     try {
-      const { error } = await supabase.auth.updateUser({
-        data: {
-          full_name:  displayName,
-          avatar_url: avatarUrl,
-        }
-      });
+      const { error } = await supabase.auth.updateUser({ data: { full_name: displayName, avatar_url: avatarUrl } });
       if (error) throw error;
-
-      // Also save to user_settings for easy access
-      await supabase.from('user_settings').upsert({
-        user_id:      session.user.id,
-        display_name: displayName,
-        avatar_url:   avatarUrl,
-        updated_at:   new Date(),
-      });
-
+      await supabase.from('user_settings').upsert({ user_id: session.user.id, display_name: displayName, avatar_url: avatarUrl, updated_at: new Date() });
       setMsg('✅ Profile updated successfully!');
-    } catch (err) {
-      setMsg('❌ ' + err.message);
-    }
+    } catch (err) { setMsg('❌ ' + err.message); }
     setIsSaving(false);
   };
 
@@ -111,9 +109,7 @@ function ProfileTab({ session }) {
       <div className="profile-avatar-section">
         <div className="profile-avatar-wrap">
           <img src={currentAvatar} alt="Avatar" className="profile-avatar-img" />
-          <button className="profile-avatar-edit" onClick={() => fileRef.current?.click()} title="Change photo">
-            📷
-          </button>
+          <button className="profile-avatar-edit" onClick={() => fileRef.current?.click()} title="Change photo">📷</button>
           <input ref={fileRef} type="file" accept="image/*" style={{display:'none'}} onChange={handleAvatarChange} />
         </div>
         <div className="profile-avatar-info">
@@ -121,36 +117,16 @@ function ProfileTab({ session }) {
           <p className="profile-avatar-email">{session?.user?.email}</p>
         </div>
       </div>
-
       <div className="settings-field">
         <label className="field-label">Display Name</label>
-        <input
-          type="text"
-          className="field-input"
-          placeholder="Your name"
-          value={displayName}
-          onChange={e => setDisplayName(e.target.value)}
-        />
+        <input type="text" className="field-input" placeholder="Your name" value={displayName} onChange={e => setDisplayName(e.target.value)} />
       </div>
-
       <div className="settings-field">
         <label className="field-label">Email</label>
-        <input
-          type="text"
-          className="field-input"
-          value={session?.user?.email || ''}
-          disabled
-          style={{opacity:0.6, cursor:'not-allowed'}}
-        />
-        <p className="settings-hint">Email is managed via your Google account and cannot be changed here.</p>
+        <input type="text" className="field-input" value={session?.user?.email || ''} disabled style={{opacity:0.6,cursor:'not-allowed'}} />
+        <p className="settings-hint">Managed via your Google account.</p>
       </div>
-
-      {msg && (
-        <div className={`settings-msg ${msg.startsWith('✅') ? 'settings-msg-ok' : 'settings-msg-err'}`}>
-          {msg}
-        </div>
-      )}
-
+      {msg && <div className={`settings-msg ${msg.startsWith('✅') ? 'settings-msg-ok' : 'settings-msg-err'}`}>{msg}</div>}
       <button className="btn-primary" onClick={handleSave} disabled={isSaving}>
         {isSaving ? '⏳ Saving…' : '💾 Save Profile'}
       </button>
@@ -161,43 +137,48 @@ function ProfileTab({ session }) {
 /* ═══════════════════════════════════════════════════════════════
    TAB 2 — CONFIGURATION
 ═══════════════════════════════════════════════════════════════ */
-function ConfigTab({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret, refreshPersonalKeys, onNavigate }) {
+function ConfigTab({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret, refreshPersonalKeys, isPersonalMode, onNavigate }) {
   const [isSaving,       setIsSaving]       = useState(false);
   const [showPinecone,   setShowPinecone]   = useState(false);
   const [showCloudinary, setShowCloudinary] = useState(false);
   const [savedMsg,       setSavedMsg]       = useState('');
+
+  // In guest mode — show empty fields (don't reveal personal keys)
+  const displayPinecone   = isPersonalMode ? pineconeKey      : '';
+  const displayCloudinary = isPersonalMode ? cloudinarySecret : '';
 
   const handleSave = async () => {
     if (!session) return;
     setIsSaving(true); setSavedMsg('');
     try {
       const fd = new FormData();
-      fd.append("pinecone_key", pineconeKey);
+      fd.append("pinecone_key",   pineconeKey);
       fd.append("cloudinary_url", cloudinarySecret);
       const verifyRes = await fetch(`${API_BASE_URL}/api/verify-keys`, { method:"POST", body:fd });
-      if (!verifyRes.ok) {
-        const e = await verifyRes.json();
-        throw new Error(e.detail || "Keys verification failed. Please check your API keys.");
-      }
+      if (!verifyRes.ok) { const e = await verifyRes.json(); throw new Error(e.detail || "Keys verification failed."); }
       const { error } = await supabase.from('user_settings').upsert({
-        user_id: session.user.id,
-        pinecone_key: pineconeKey,
-        cloudinary_secret: cloudinarySecret,
-        updated_at: new Date()
+        user_id: session.user.id, pinecone_key: pineconeKey, cloudinary_secret: cloudinarySecret, updated_at: new Date()
       });
       if (error) throw error;
       await refreshPersonalKeys();
       setSavedMsg('✅ Keys verified and indexes are ready!');
-    } catch (err) {
-      setSavedMsg('❌ ' + err.message);
-    }
+    } catch (err) { setSavedMsg('❌ ' + err.message); }
     setIsSaving(false);
   };
 
   return (
     <div className="tab-panel">
+      {/* Guest mode notice */}
+      {!isPersonalMode && (
+        <div className="config-guest-notice">
+          <span className="cgn-icon">🌍</span>
+          <div>
+            <p className="cgn-title">You are in Guest Mode</p>
+            <p className="cgn-sub">Enter your API keys below and save them. Once saved, the navbar toggle will activate and you can switch to Personal mode.</p>
+          </div>
+        </div>
+      )}
 
-      {/* Guide callout */}
       <div className="config-guide-banner">
         <span className="cgb-icon">📖</span>
         <div>
@@ -206,7 +187,6 @@ function ConfigTab({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudin
         </div>
       </div>
 
-      {/* Pinecone */}
       <div className="settings-field">
         <div className="field-label-row">
           <label className="field-label">Pinecone API Key</label>
@@ -217,18 +197,14 @@ function ConfigTab({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudin
             type={showPinecone ? "text" : "password"}
             className="field-input"
             placeholder="pc_sk_..."
-            value={pineconeKey}
+            value={displayPinecone}
             onChange={(e) => setPineconeKey(e.target.value)}
             style={{paddingRight:'44px'}}
           />
-          <button type="button" className="field-eye-btn" onClick={() => setShowPinecone(s=>!s)}>
-            {showPinecone ? "👁️" : "🙈"}
-          </button>
+          <button type="button" className="field-eye-btn" onClick={() => setShowPinecone(s=>!s)}>{showPinecone ? "👁️" : "🙈"}</button>
         </div>
-        <p className="settings-hint">Your Pinecone serverless API key for vector storage and ANN queries.</p>
       </div>
 
-      {/* Cloudinary */}
       <div className="settings-field">
         <div className="field-label-row">
           <label className="field-label">Cloudinary Environment URL</label>
@@ -239,30 +215,20 @@ function ConfigTab({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudin
             type={showCloudinary ? "text" : "password"}
             className="field-input"
             placeholder="cloudinary://API_KEY:API_SECRET@CLOUD_NAME"
-            value={cloudinarySecret}
+            value={displayCloudinary}
             onChange={(e) => setCloudinarySecret(e.target.value)}
             style={{paddingRight:'44px'}}
           />
-          <button type="button" className="field-eye-btn" onClick={() => setShowCloudinary(s=>!s)}>
-            {showCloudinary ? "👁️" : "🙈"}
-          </button>
+          <button type="button" className="field-eye-btn" onClick={() => setShowCloudinary(s=>!s)}>{showCloudinary ? "👁️" : "🙈"}</button>
         </div>
-        <p className="settings-hint">Your Cloudinary environment URL for CDN image storage and delivery.</p>
       </div>
 
-      {/* Cloudinary signup hint */}
       <div className="config-signup-row">
-        <span>Don't have a Cloudinary account?</span>
-        <a href="https://cloudinary.com/users/register_free" target="_blank" rel="noreferrer" className="settings-link">
-          Sign up free ↗
-        </a>
+        <span>Don't have Cloudinary?</span>
+        <a href="https://cloudinary.com/users/register_free" target="_blank" rel="noreferrer" className="settings-link">Sign up free ↗</a>
       </div>
 
-      {savedMsg && (
-        <div className={`settings-msg ${savedMsg.startsWith('✅') ? 'settings-msg-ok' : 'settings-msg-err'}`}>
-          {savedMsg}
-        </div>
-      )}
+      {savedMsg && <div className={`settings-msg ${savedMsg.startsWith('✅') ? 'settings-msg-ok' : 'settings-msg-err'}`}>{savedMsg}</div>}
 
       <button className="btn-primary" onClick={handleSave} disabled={isSaving}>
         {isSaving ? '⏳ Verifying Keys & Building Indexes…' : '🔑 Verify & Save Configuration'}
@@ -274,7 +240,7 @@ function ConfigTab({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudin
 /* ═══════════════════════════════════════════════════════════════
    TAB 3 — DANGER ZONE
 ═══════════════════════════════════════════════════════════════ */
-function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, onNavigate }) {
+function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, isPersonalMode, onNavigate }) {
   const [confirmReset,  setConfirmReset]  = useState('');
   const [confirmDelete, setConfirmDelete] = useState('');
   const [isResetting,   setIsResetting]   = useState(false);
@@ -282,15 +248,26 @@ function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, onNav
   const [resetMsg,      setResetMsg]      = useState('');
   const [deleteMsg,     setDeleteMsg]     = useState('');
 
-  // Check if user is in personal mode (has own keys)
   const hasOwnKeys = !!(pineconeKey && cloudinarySecret);
 
+  // Fully disabled in guest mode
+  if (!isPersonalMode) {
+    return (
+      <div className="tab-panel">
+        <div className="danger-guest-block">
+          <div className="dgb-icon">🔒</div>
+          <h3 className="dgb-title">Danger Zone is locked in Guest Mode</h3>
+          <p className="dgb-sub">Switch to Personal mode using the navbar toggle to access database reset and account deletion.</p>
+          <button className="dgb-cta" onClick={() => onNavigate?.('settings')}>
+            Switch Mode via Navbar Toggle →
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const handleReset = async () => {
-    if (confirmReset !== 'RESET') return;
-    if (!hasOwnKeys) {
-      setResetMsg('❌ You can only reset your own database. Switch to Personal DB mode in Settings → Configuration first.');
-      return;
-    }
+    if (confirmReset !== 'RESET' || !hasOwnKeys) return;
     setIsResetting(true); setResetMsg('');
     try {
       const fd = new FormData();
@@ -298,22 +275,15 @@ function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, onNav
       fd.append('user_cloudinary_url', cloudinarySecret);
       const res = await fetch(`${API_BASE_URL}/api/reset-database`, { method: 'POST', body: fd });
       if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Reset failed.'); }
-      // Clear Supabase folder ownership records too
       await supabase.from('user_folders').delete().eq('user_id', session.user.id);
-      setResetMsg('✅ Database wiped and recreated as empty. All vectors and images deleted.');
+      setResetMsg('✅ Database wiped and recreated as empty.');
       setConfirmReset('');
-    } catch (err) {
-      setResetMsg('❌ ' + err.message);
-    }
+    } catch (err) { setResetMsg('❌ ' + err.message); }
     setIsResetting(false);
   };
 
   const handleDeleteAccount = async () => {
-    if (confirmDelete !== 'DELETE') return;
-    if (!hasOwnKeys) {
-      setDeleteMsg('❌ Please add your API keys in Configuration tab first so we can wipe your data before deleting.');
-      return;
-    }
+    if (confirmDelete !== 'DELETE' || !hasOwnKeys) return;
     setIsDeleting(true); setDeleteMsg('');
     try {
       const fd = new FormData();
@@ -322,99 +292,47 @@ function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, onNav
       fd.append('user_id', session.user.id);
       const res = await fetch(`${API_BASE_URL}/api/delete-account`, { method: 'POST', body: fd });
       if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Deletion failed.'); }
-      // Sign out after deletion
       await supabase.auth.signOut();
       onNavigate?.('home');
-    } catch (err) {
-      setDeleteMsg('❌ ' + err.message);
-      setIsDeleting(false);
-    }
+    } catch (err) { setDeleteMsg('❌ ' + err.message); setIsDeleting(false); }
   };
 
   return (
     <div className="tab-panel">
-
-      {/* Warning banner */}
-      <div className="danger-banner">
-        <span className="danger-banner-icon">⚠️</span>
-        <div>
-          <p className="danger-banner-title">Irreversible Actions Ahead</p>
-          <p className="danger-banner-sub">These operations permanently delete data. There is no undo. Proceed with full awareness, Prabhu.</p>
-        </div>
-      </div>
-
-      {/* Personal DB only notice */}
-      {!hasOwnKeys && (
-        <div className="danger-nokeys-notice">
-          <p>🔒 Danger Zone operations only work on <strong>your personal database</strong>.</p>
-          <p>Add your Pinecone and Cloudinary keys in the <button className="cgb-link" onClick={() => {}}>Configuration tab</button> first.</p>
-        </div>
-      )}
-
-      {/* ── Reset Database ──────────────────────────────────── */}
-      <div className={`danger-card${!hasOwnKeys ? ' disabled-card' : ''}`}>
+      {/* Reset Database */}
+      <div className="danger-card">
         <div className="danger-card-header">
           <span className="danger-card-icon">🗑️</span>
           <div>
             <h3 className="danger-card-title">Reset Database</h3>
-            <p className="danger-card-sub">Deletes ALL vectors from Pinecone and ALL images from Cloudinary, then recreates empty indexes. Your account remains active.</p>
+            <p className="danger-card-sub">Deletes ALL vectors from Pinecone and ALL images from Cloudinary, then recreates empty indexes. Your account stays active.</p>
           </div>
         </div>
         <div className="danger-confirm-row">
-          <input
-            type="text"
-            className="field-input danger-input"
-            placeholder='Type "RESET" to confirm'
-            value={confirmReset}
-            onChange={e => setConfirmReset(e.target.value)}
-            disabled={!hasOwnKeys || isResetting}
-          />
-          <button
-            className="danger-btn reset-btn"
-            onClick={handleReset}
-            disabled={confirmReset !== 'RESET' || !hasOwnKeys || isResetting}
-          >
-            {isResetting ? '⏳ Wiping…' : '🗑️ Reset Database'}
+          <input type="text" className="field-input danger-input" placeholder='Type "RESET" to confirm' value={confirmReset} onChange={e => setConfirmReset(e.target.value)} disabled={isResetting} />
+          <button className="danger-btn reset-btn" onClick={handleReset} disabled={confirmReset !== 'RESET' || isResetting}>
+            {isResetting ? '⏳ Wiping…' : '🗑️ Reset'}
           </button>
         </div>
-        {resetMsg && (
-          <div className={`settings-msg ${resetMsg.startsWith('✅') ? 'settings-msg-ok' : 'settings-msg-err'}`} style={{marginTop:'12px'}}>
-            {resetMsg}
-          </div>
-        )}
+        {resetMsg && <div className={`settings-msg ${resetMsg.startsWith('✅') ? 'settings-msg-ok' : 'settings-msg-err'}`} style={{marginTop:'12px'}}>{resetMsg}</div>}
       </div>
 
-      {/* ── Delete Account ──────────────────────────────────── */}
-      <div className={`danger-card delete-card${!hasOwnKeys ? ' disabled-card' : ''}`}>
+      {/* Delete Account */}
+      <div className="danger-card delete-card">
         <div className="danger-card-header">
           <span className="danger-card-icon">💀</span>
           <div>
             <h3 className="danger-card-title">Delete Account</h3>
-            <p className="danger-card-sub">Wipes your Pinecone vectors, Cloudinary images, Supabase settings, and deletes your account permanently. This cannot be undone.</p>
+            <p className="danger-card-sub">Permanently wipes your Pinecone vectors, Cloudinary images, Supabase settings, and deletes your account. Cannot be undone.</p>
           </div>
         </div>
         <div className="danger-confirm-row">
-          <input
-            type="text"
-            className="field-input danger-input"
-            placeholder='Type "DELETE" to confirm'
-            value={confirmDelete}
-            onChange={e => setConfirmDelete(e.target.value)}
-            disabled={!hasOwnKeys || isDeleting}
-          />
-          <button
-            className="danger-btn delete-btn"
-            onClick={handleDeleteAccount}
-            disabled={confirmDelete !== 'DELETE' || !hasOwnKeys || isDeleting}
-          >
-            {isDeleting ? '⏳ Deleting everything…' : '💀 Delete My Account'}
+          <input type="text" className="field-input danger-input" placeholder='Type "DELETE" to confirm' value={confirmDelete} onChange={e => setConfirmDelete(e.target.value)} disabled={isDeleting} />
+          <button className="danger-btn delete-btn" onClick={handleDeleteAccount} disabled={confirmDelete !== 'DELETE' || isDeleting}>
+            {isDeleting ? '⏳ Deleting…' : '💀 Delete'}
           </button>
         </div>
-        {deleteMsg && (
-          <div className={`settings-msg ${deleteMsg.startsWith('✅') ? 'settings-msg-ok' : 'settings-msg-err'}`} style={{marginTop:'12px'}}>
-            {deleteMsg}
-          </div>
-        )}
+        {deleteMsg && <div className={`settings-msg ${deleteMsg.startsWith('✅') ? 'settings-msg-ok' : 'settings-msg-err'}`} style={{marginTop:'12px'}}>{deleteMsg}</div>}
       </div>
     </div>
   );

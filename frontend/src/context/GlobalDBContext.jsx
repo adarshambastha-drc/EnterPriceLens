@@ -5,9 +5,9 @@ import { supabase } from '../supabaseClient';
 const GlobalDBContext = createContext(null);
 
 export function GlobalDBProvider({ children, session, pineconeKey, cloudinarySecret, setPineconeKey, setCloudinarySecret }) {
-  const [isPersonalMode,   setIsPersonalMode]   = useState(false);
-  const [hasPersonalKeys,  setHasPersonalKeys]  = useState(false);
-  const [personalPinecone, setPersonalPinecone] = useState('');
+  const [isPersonalMode,     setIsPersonalMode]     = useState(false);
+  const [hasPersonalKeys,    setHasPersonalKeys]    = useState(false);
+  const [personalPinecone,   setPersonalPinecone]   = useState('');
   const [personalCloudinary, setPersonalCloudinary] = useState('');
 
   useEffect(() => {
@@ -69,7 +69,8 @@ export function GlobalDBProvider({ children, session, pineconeKey, cloudinarySec
     setPersonalCloudinary(cld);
     const hasKeys = !!(pc && cld);
     setHasPersonalKeys(hasKeys);
-    if (hasKeys && isPersonalMode) {
+    if (hasKeys) {
+      setIsPersonalMode(true);
       setPineconeKey(pc);
       setCloudinarySecret(cld);
     }

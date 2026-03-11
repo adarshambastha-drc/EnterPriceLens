@@ -1,48 +1,51 @@
 // src/components/FileExplorer.jsx
 import React, { useState, useEffect, useCallback } from 'react';
-import './FileExplorer.css';
 import { supabase } from '../supabaseClient';
+import './FileExplorer.css';
 
 export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecret }) {
-  const [folders,       setFolders]       = useState([]);
-  const [activeFolder,  setActiveFolder]  = useState(null);
-  const [images,        setImages]        = useState([]);
-  const [loadingFolders,setLoadingFolders]= useState(false);
-  const [loadingImages, setLoadingImages] = useState(false);
-  const [deletingUrl,   setDeletingUrl]   = useState(null);
-  const [confirmDelete, setConfirmDelete] = useState(null); // url to confirm
-  const [toast,         setToast]         = useState(null);
-  const [searchTerm,    setSearchTerm]    = useState('');
+  const [folders,          setFolders]          = useState([]);
+  const [selectedFolder,   setSelectedFolder]   = useState(null);
+  const [images,           setImages,           ] = useState([]);
+  const [loadingFolders,   setLoadingFolders]   = useState(true);
+  const [loadingImages,    setLoadingImages]    = useState(false);
+  const [toast,            setToast]            = useState(null);
 
-  const showToast = (msg, type='success') => {
+  // Delete image state
+  const [deleteImgTarget,  setDeleteImgTarget]  = useState(null);
+  const [isDeletingImg,    setIsDeletingImg]    = useState(false);
+
+  // Delete folder state
+  const [deleteFolderTarget, setDeleteFolderTarget] = useState(null);
+  const [folderImageCount,   setFolderImageCount]   = useState(0);
+  const [isDeletingFolder,   setIsDeletingFolder]   = useState(false);
+
+  const hasKeys = !!(pineconeKey && cloudinarySecret);
+
+  const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3500);
   };
 
-  // ── Load user's folders from Supabase ────────────────────────
+  // Load folders from Supabase
   const loadFolders = useCallback(async () => {
     if (!session) return;
     setLoadingFolders(true);
     const { data, error } = await supabase
       .from('user_folders')
-      .select('folder_name, created_at')
+      .select('*')
       .eq('user_id', session.user.id)
       .order('created_at', { ascending: false });
-
-    if (!error && data) {
-      setFolders(data.map(r => r.folder_name));
-    }
+    if (!error) setFolders(data || []);
     setLoadingFolders(false);
   }, [session]);
 
   useEffect(() => { loadFolders(); }, [loadFolders]);
 
-  // ── Load images for a folder from Cloudinary via backend ─────
-  const loadImages = useCallback(async (folderName) => {
-    if (!pineconeKey || !cloudinarySecret) return;
-    setActiveFolder(folderName);
-    setImages([]);
-    setLoadingImages(true);
+  // Load images for a folder
+  const loadImages = async (folderName) => {
+    if (!hasKeys) return;
+    setLoadingImages(true); setImages([]);
     try {
       const fd = new FormData();
       fd.append('user_cloudinary_url', cloudinarySecret);
@@ -51,201 +54,226 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
       if (!res.ok) throw new Error('Failed to load images');
       const data = await res.json();
       setImages(data.images || []);
-    } catch (err) {
-      showToast('❌ ' + err.message, 'error');
-    }
+    } catch (err) { showToast('❌ ' + err.message, 'error'); }
     setLoadingImages(false);
-  }, [API_BASE_URL, pineconeKey, cloudinarySecret]);
+  };
 
-  // ── Delete a single image ─────────────────────────────────────
-  const handleDelete = async (imageUrl) => {
-    setConfirmDelete(null);
-    setDeletingUrl(imageUrl);
+  const handleSelectFolder = (folder) => {
+    setSelectedFolder(folder);
+    loadImages(folder.folder_name);
+  };
+
+  /* ── Delete single image ──────────────────────────────── */
+  const confirmDeleteImage = async () => {
+    if (!deleteImgTarget) return;
+    setIsDeletingImg(true);
+    try {
+      const fd = new FormData();
+      fd.append('user_pinecone_key',   pineconeKey);
+      fd.append('user_cloudinary_url', cloudinarySecret);
+      fd.append('image_url',           deleteImgTarget.url);
+      fd.append('public_id',           deleteImgTarget.public_id);
+      const res = await fetch(`${API_BASE_URL}/api/delete-image`, { method: 'POST', body: fd });
+      if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Delete failed'); }
+      setImages(prev => prev.filter(img => img.url !== deleteImgTarget.url));
+      showToast('🗑️ Image deleted successfully!');
+    } catch (err) { showToast('❌ ' + err.message, 'error'); }
+    setIsDeletingImg(false);
+    setDeleteImgTarget(null);
+  };
+
+  /* ── Delete entire folder ─────────────────────────────── */
+  const requestDeleteFolder = async (folder, e) => {
+    e.stopPropagation();
+    // First count images in the folder
     try {
       const fd = new FormData();
       fd.append('user_cloudinary_url', cloudinarySecret);
-      fd.append('user_pinecone_key', pineconeKey);
-      fd.append('image_url', imageUrl);
-      const res = await fetch(`${API_BASE_URL}/api/delete-image`, { method: 'POST', body: fd });
-      if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Delete failed'); }
-      setImages(prev => prev.filter(img => img.url !== imageUrl));
-      showToast('🗑️ Image deleted from Cloudinary and Pinecone!');
-    } catch (err) {
-      showToast('❌ ' + err.message, 'error');
-    }
-    setDeletingUrl(null);
+      fd.append('folder_name', folder.folder_name);
+      const res = await fetch(`${API_BASE_URL}/api/cloudinary/folder-images`, { method: 'POST', body: fd });
+      if (res.ok) {
+        const data = await res.json();
+        setFolderImageCount((data.images || []).length);
+      } else { setFolderImageCount(0); }
+    } catch { setFolderImageCount(0); }
+    setDeleteFolderTarget(folder);
   };
 
-  const filtered = images.filter(img =>
-    !searchTerm || img.public_id?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const confirmDeleteFolder = async () => {
+    if (!deleteFolderTarget) return;
+    setIsDeletingFolder(true);
+    try {
+      const fd = new FormData();
+      fd.append('user_pinecone_key',   pineconeKey);
+      fd.append('user_cloudinary_url', cloudinarySecret);
+      fd.append('folder_name',         deleteFolderTarget.folder_name);
+      const res = await fetch(`${API_BASE_URL}/api/delete-folder`, { method: 'POST', body: fd });
+      if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Folder delete failed'); }
+      // Remove from Supabase
+      await supabase.from('user_folders').delete()
+        .eq('user_id', session.user.id)
+        .eq('folder_name', deleteFolderTarget.folder_name);
+      setFolders(prev => prev.filter(f => f.folder_name !== deleteFolderTarget.folder_name));
+      if (selectedFolder?.folder_name === deleteFolderTarget.folder_name) {
+        setSelectedFolder(null); setImages([]);
+      }
+      showToast('🗑️ Folder deleted successfully!');
+    } catch (err) { showToast('❌ ' + err.message, 'error'); }
+    setIsDeletingFolder(false);
+    setDeleteFolderTarget(null);
+  };
 
+  /* ── Locked state ─────────────────────────────────────── */
   if (!session) {
     return (
-      <div className="explorer-locked">
-        <div className="explorer-locked-icon">🔒</div>
-        <h2>Sign in to explore your files</h2>
-        <p>The File Explorer is only available to logged-in users with personal API keys.</p>
+      <div className="explorer-page page-fade">
+        <div className="explorer-locked">
+          <div className="explorer-lock-icon">🔒</div>
+          <h2>Sign in to access File Explorer</h2>
+        </div>
       </div>
     );
   }
 
-  if (!pineconeKey || !cloudinarySecret) {
+  if (!hasKeys) {
     return (
-      <div className="explorer-locked">
-        <div className="explorer-locked-icon">⚙️</div>
-        <h2>Configuration Required</h2>
-        <p>Add your Pinecone and Cloudinary keys in <strong>Settings → Configuration</strong> to browse your files.</p>
+      <div className="explorer-page page-fade">
+        <div className="explorer-locked">
+          <div className="explorer-lock-icon">⚙️</div>
+          <h2>Configure API Keys First</h2>
+          <p>Go to <strong>Settings → Configuration</strong> to add your Pinecone and Cloudinary keys.</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="explorer-page page-fade">
+      {/* ── Toast ─────────────────────────────────────────── */}
+      {toast && <div className={`explorer-toast ${toast.type}`}>{toast.msg}</div>}
 
-      {/* Toast */}
-      {toast && (
-        <div className={`explorer-toast${toast.type === 'error' ? ' error' : ''}`}>
-          {toast.msg}
-        </div>
-      )}
-
-      {/* Confirm delete modal */}
-      {confirmDelete && (
-        <div className="explorer-confirm-overlay" onClick={() => setConfirmDelete(null)}>
+      {/* ── Delete Image Confirm Modal ─────────────────────── */}
+      {deleteImgTarget && (
+        <div className="explorer-modal-overlay" onClick={() => !isDeletingImg && setDeleteImgTarget(null)}>
           <div className="explorer-confirm-modal" onClick={e => e.stopPropagation()}>
-            <div className="ecm-icon">🗑️</div>
-            <h3 className="ecm-title">Delete this image?</h3>
-            <p className="ecm-sub">This will remove the image from <strong>Cloudinary</strong> and delete its vector from <strong>Pinecone</strong>. This cannot be undone.</p>
-            <img src={confirmDelete} alt="To delete" className="ecm-preview" />
+            <div className="ecm-preview">
+              <img src={deleteImgTarget.url} alt="Delete target" />
+            </div>
+            <h3>Delete this image?</h3>
+            <p>This will permanently remove the image from Cloudinary and delete its vector from Pinecone.</p>
             <div className="ecm-actions">
-              <button className="ecm-cancel" onClick={() => setConfirmDelete(null)}>Cancel</button>
-              <button className="ecm-confirm" onClick={() => handleDelete(confirmDelete)}>Yes, Delete</button>
+              <button className="ecm-cancel" onClick={() => setDeleteImgTarget(null)} disabled={isDeletingImg}>Cancel</button>
+              <button className="ecm-confirm" onClick={confirmDeleteImage} disabled={isDeletingImg}>
+                {isDeletingImg ? '⏳ Deleting…' : '🗑️ Delete'}
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      <div className="explorer-header">
-        <div>
-          <span className="section-eyebrow">// file manager</span>
-          <h2 className="section-h2">Your <span>Collections</span></h2>
-          <p className="section-sub">Browse, manage, and delete images from your personal Cloudinary library.</p>
+      {/* ── Delete Folder Confirm Modal ────────────────────── */}
+      {deleteFolderTarget && (
+        <div className="explorer-modal-overlay" onClick={() => !isDeletingFolder && setDeleteFolderTarget(null)}>
+          <div className="explorer-confirm-modal" onClick={e => e.stopPropagation()}>
+            <div className="ecm-folder-icon">📁</div>
+            <h3>Delete folder "{deleteFolderTarget.folder_name}"?</h3>
+            <p>
+              This will permanently delete{' '}
+              <strong>{folderImageCount} image{folderImageCount !== 1 ? 's' : ''}</strong>{' '}
+              from Cloudinary and all their vectors from Pinecone.
+            </p>
+            <p className="ecm-warning">⚠️ This cannot be undone.</p>
+            <div className="ecm-actions">
+              <button className="ecm-cancel" onClick={() => setDeleteFolderTarget(null)} disabled={isDeletingFolder}>Cancel</button>
+              <button className="ecm-confirm" onClick={confirmDeleteFolder} disabled={isDeletingFolder}>
+                {isDeletingFolder ? '⏳ Deleting…' : '🗑️ Delete Folder'}
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
 
+      {/* ── Main Layout ───────────────────────────────────── */}
       <div className="explorer-layout">
-
-        {/* ── Sidebar: folders ─────────────────────────────── */}
+        {/* Sidebar — Folder List */}
         <aside className="explorer-sidebar">
-          <div className="explorer-sidebar-head">
-            <span className="exs-label">// folders</span>
-            <button className="exs-refresh" onClick={loadFolders} title="Refresh folders">
-              🔄
-            </button>
+          <div className="explorer-sidebar-header">
+            <span className="section-eyebrow">// collections</span>
+            <h3 className="explorer-sidebar-title">Your Folders</h3>
           </div>
 
           {loadingFolders ? (
-            <div className="explorer-loading-row">
-              <span className="explorer-spinner" /> Loading…
+            <div className="explorer-loading">
+              <div className="explorer-spinner" />
+              <span>Loading folders…</span>
             </div>
           ) : folders.length === 0 ? (
             <div className="explorer-empty-folders">
-              <p>No collections yet.</p>
-              <p>Upload images to create your first collection.</p>
+              <p>📂 No folders yet.</p>
+              <p>Upload images to create collections.</p>
             </div>
           ) : (
             <div className="explorer-folder-list">
-              {folders.map(f => (
-                <button
-                  key={f}
-                  className={`explorer-folder-btn${activeFolder === f ? ' active' : ''}`}
-                  onClick={() => loadImages(f)}
+              {folders.map(folder => (
+                <div
+                  key={folder.id}
+                  className={`explorer-folder-item${selectedFolder?.id === folder.id ? ' active' : ''}`}
+                  onClick={() => handleSelectFolder(folder)}
                 >
-                  <span className="efb-icon">📁</span>
-                  <span className="efb-name">{f}</span>
-                  {activeFolder === f && images.length > 0 && (
-                    <span className="efb-count">{images.length}</span>
-                  )}
-                </button>
+                  <span className="folder-item-icon">📁</span>
+                  <span className="folder-item-name">{folder.folder_name}</span>
+                  <button
+                    className="folder-delete-btn"
+                    onClick={(e) => requestDeleteFolder(folder, e)}
+                    title="Delete folder"
+                  >🗑️</button>
+                </div>
               ))}
             </div>
           )}
         </aside>
 
-        {/* ── Main: images ─────────────────────────────────── */}
+        {/* Main — Image Grid */}
         <main className="explorer-main">
-          {!activeFolder ? (
+          {!selectedFolder ? (
             <div className="explorer-no-folder">
-              <div className="enf-icon">👈</div>
-              <h3>Select a collection</h3>
-              <p>Choose a folder from the left to browse its images.</p>
+              <div className="explorer-no-folder-icon">👈</div>
+              <h2>Select a folder to view images</h2>
+              <p>Choose a collection from the sidebar.</p>
             </div>
           ) : loadingImages ? (
-            <div className="explorer-loading-center">
-              <span className="explorer-spinner large" />
-              <p>Loading images from Cloudinary…</p>
+            <div className="explorer-loading main-loading">
+              <div className="explorer-spinner large" />
+              <span>Loading images…</span>
+            </div>
+          ) : images.length === 0 ? (
+            <div className="explorer-no-folder">
+              <div className="explorer-no-folder-icon">🏜️</div>
+              <h2>No images in "{selectedFolder.folder_name}"</h2>
+              <p>Upload images to this folder to see them here.</p>
             </div>
           ) : (
             <>
-              <div className="explorer-main-head">
-                <div>
-                  <h3 className="explorer-folder-title">📁 {activeFolder}</h3>
-                  <span className="explorer-image-count">{images.length} image{images.length !== 1 ? 's' : ''}</span>
-                </div>
-                {images.length > 0 && (
-                  <input
-                    type="text"
-                    className="explorer-search"
-                    placeholder="🔍 Filter images…"
-                    value={searchTerm}
-                    onChange={e => setSearchTerm(e.target.value)}
-                  />
-                )}
+              <div className="explorer-main-header">
+                <h2 className="explorer-folder-title">
+                  📁 {selectedFolder.folder_name}
+                </h2>
+                <span className="explorer-count-badge">{images.length} images</span>
               </div>
-
-              {images.length === 0 ? (
-                <div className="explorer-no-images">
-                  <div className="eni-icon">🏜️</div>
-                  <p>This collection is empty.</p>
-                </div>
-              ) : (
-                <div className="explorer-image-grid">
-                  {filtered.map((img, i) => (
-                    <div
-                      key={img.url || i}
-                      className={`explorer-img-card${deletingUrl === img.url ? ' deleting' : ''}`}
-                    >
-                      <img
-                        src={img.url}
-                        alt={img.public_id || `image-${i}`}
-                        className="explorer-img"
-                        loading="lazy"
-                      />
-                      {deletingUrl === img.url && (
-                        <div className="explorer-deleting-overlay">
-                          <span className="explorer-spinner" />
-                        </div>
-                      )}
-                      <div className="explorer-img-overlay">
-                        <button
-                          className="explorer-delete-btn"
-                          onClick={() => setConfirmDelete(img.url)}
-                          disabled={deletingUrl !== null}
-                          title="Delete image"
-                        >
-                          🗑️
-                        </button>
-                      </div>
-                      {img.public_id && (
-                        <div className="explorer-img-name" title={img.public_id}>
-                          {img.public_id.split('/').pop()}
-                        </div>
-                      )}
+              <div className="explorer-image-grid">
+                {images.map((img, i) => (
+                  <div key={i} className="explorer-img-card">
+                    <img src={img.url} alt={img.public_id} className="explorer-img" />
+                    <div className="explorer-img-overlay">
+                      <button
+                        className="explorer-img-delete"
+                        onClick={() => setDeleteImgTarget(img)}
+                        title="Delete image"
+                      >🗑️</button>
                     </div>
-                  ))}
-                </div>
-              )}
+                  </div>
+                ))}
+              </div>
             </>
           )}
         </main>
