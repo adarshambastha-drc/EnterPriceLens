@@ -1,6 +1,7 @@
 // src/App.jsx
 import React, { useState, useEffect, useRef } from 'react';
-import './App.css';
+
+import "../App.css";
 import { supabase } from './supabaseClient';
 import { GlobalDBProvider, useGlobalDB } from './context/GlobalDBContext';
 
