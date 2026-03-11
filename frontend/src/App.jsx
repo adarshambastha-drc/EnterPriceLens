@@ -15,10 +15,12 @@ import FileExplorer from './components/FileExplorer';
 const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
 
 /* ── Sound engine ────────────────────────────────────────────── */
+let _sndMuted = false;
 const snd = (() => {
   let ctx = null;
   const getCtx = () => { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); return ctx; };
   const tone = (f, type='sine', dur=0.08, vol=0.13) => {
+    if (_sndMuted) return;
     try {
       const c=getCtx(), o=c.createOscillator(), g=c.createGain();
       o.connect(g); g.connect(c.destination);
@@ -31,11 +33,17 @@ const snd = (() => {
     } catch {}
   };
   return {
-    click:  ()=>tone(440,'triangle',0.07),
-    soft:   ()=>tone(330,'sine',0.06,0.09),
-    toggle: ()=>{ tone(880,'sine',0.05,0.08); setTimeout(()=>tone(1100,'sine',0.06,0.06),55); },
-    open:   ()=>{ tone(520,'triangle',0.06,0.11); setTimeout(()=>tone(650,'triangle',0.06,0.08),50); },
-    modal:  ()=>{ tone(440,'sine',0.08,0.11); setTimeout(()=>tone(550,'sine',0.08,0.09),80); setTimeout(()=>tone(660,'sine',0.1,0.07),160); },
+    click:   () => tone(440,'triangle',0.07),
+    soft:    () => tone(330,'sine',0.06,0.09),
+    hover:   () => tone(600,'sine',0.035,0.04),
+    toggle:  () => { tone(880,'sine',0.05,0.08); setTimeout(()=>tone(1100,'sine',0.06,0.06),55); },
+    open:    () => { tone(520,'triangle',0.06,0.11); setTimeout(()=>tone(650,'triangle',0.06,0.08),50); },
+    modal:   () => { tone(440,'sine',0.08,0.11); setTimeout(()=>tone(550,'sine',0.08,0.09),80); setTimeout(()=>tone(660,'sine',0.1,0.07),160); },
+    success: () => { tone(660,'sine',0.08,0.12); setTimeout(()=>tone(880,'sine',0.1,0.1),90); setTimeout(()=>tone(1100,'sine',0.12,0.08),180); },
+    error:   () => { tone(220,'sawtooth',0.12,0.14); setTimeout(()=>tone(180,'sawtooth',0.1,0.1),100); },
+    upload:  () => { tone(440,'triangle',0.06,0.1); setTimeout(()=>tone(550,'triangle',0.07,0.08),65); setTimeout(()=>tone(660,'triangle',0.09,0.07),130); },
+    login:   () => { tone(520,'sine',0.07,0.11); setTimeout(()=>tone(660,'sine',0.08,0.09),75); setTimeout(()=>tone(880,'sine',0.11,0.08),150); },
+    bye:     () => { tone(440,'sine',0.07,0.1); setTimeout(()=>tone(330,'sine',0.1,0.07),80); },
   };
 })();
 
@@ -138,9 +146,17 @@ function AppInner() {
   const [blogHighlightId,  setBlogHighlightId]  = useState(null);
   const [mobileMenuOpen,   setMobileMenuOpen]   = useState(false);
   const [toast,            setToast]            = useState(null);
+  const [isMuted,          setIsMuted]          = useState(false);
   const blogRef      = useRef(null);
   const blogCloseRef = useRef(null);
   const toastTimer   = useRef(null);
+
+  const toggleMute = () => {
+    const next = !isMuted;
+    _sndMuted = next;
+    setIsMuted(next);
+    if (!next) snd.toggle(); // confirm sound on unmute
+  };
 
   const showToast = (msg, type='success') => {
     clearTimeout(toastTimer.current);
@@ -154,6 +170,7 @@ function AppInner() {
       setSession(s);
       if (event === 'SIGNED_IN' && s) {
         const name = s.user.user_metadata?.full_name?.split(' ')[0] || s.user.email?.split('@')[0] || 'there';
+        snd.login();
         showToast(`👋 Welcome back, ${name}!`, 'welcome');
       }
       if (event === 'SIGNED_OUT') { setPineconeKey(''); setCloudinarySecret(''); }
@@ -202,6 +219,45 @@ function AppInner() {
       setPineconeKey={setPineconeKey}
       setCloudinarySecret={setCloudinarySecret}
     >
+      <AppShell
+        session={session} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey}
+        cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret}
+        categories={categories} activeTab={activeTab}
+        selectedImageUrl={selectedImageUrl} setSelectedImageUrl={setSelectedImageUrl}
+        zoomScale={zoomScale} setZoomScale={setZoomScale}
+        showLogin={showLogin} setShowLogin={setShowLogin}
+        blogDdOpen={blogDdOpen} setBlogDdOpen={setBlogDdOpen}
+        blogHighlightId={blogHighlightId} setBlogHighlightId={setBlogHighlightId}
+        mobileMenuOpen={mobileMenuOpen} setMobileMenuOpen={setMobileMenuOpen}
+        toast={toast} isMuted={isMuted} toggleMute={toggleMute}
+        nav={nav} toggleTheme={toggleTheme} isDark={isDark}
+        BLOG_PREVIEW={BLOG_PREVIEW} showToast={showToast} fetchCategories={fetchCategories}
+        blogRef={blogRef} blogCloseRef={blogCloseRef}
+      />
+    </GlobalDBProvider>
+  );
+}
+
+/* ── AppShell — inside GlobalDBProvider, safe to call useGlobalDB ── */
+function AppShell({
+  session, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret,
+  categories, activeTab, selectedImageUrl, setSelectedImageUrl, zoomScale, setZoomScale,
+  showLogin, setShowLogin, blogDdOpen, setBlogDdOpen,
+  blogHighlightId, setBlogHighlightId, mobileMenuOpen, setMobileMenuOpen,
+  toast, isMuted, toggleMute, nav, toggleTheme, isDark,
+  BLOG_PREVIEW, showToast, fetchCategories, blogRef, blogCloseRef,
+}) {
+  const { isPersonalMode } = useGlobalDB();
+
+  // Redirect away from Files if user switches to guest mode
+  useEffect(() => {
+    if (activeTab === 'explorer' && !isPersonalMode) nav('home');
+  }, [isPersonalMode]);
+
+  // Files tab only visible when logged in AND in personal mode
+  const showFiles = !!(session && isPersonalMode);
+
+  return (
       <div className="app-root">
         {/* ── NAVBAR ──────────────────────────────────────────── */}
         <header className="app-navbar">
@@ -253,7 +309,7 @@ function AppInner() {
             </div>
             {session && (
               <>
-                <button className={`nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 Files</button>
+                {showFiles && <button className={`nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 Files</button>}
                 <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
               </>
             )}
@@ -276,10 +332,11 @@ function AppInner() {
                 <img
                   className="nav-avatar"
                   src={session.user.user_metadata?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
-                  alt="avatar" onClick={() => nav('settings')} title="Go to Settings" style={{cursor:'pointer'}}
+                  alt="avatar" onClick={() => nav('settings')} title="Go to Settings"
+                  style={{cursor:'pointer'}} onMouseEnter={() => snd.hover()}
                 />
                 <button className="nav-signout-btn" onClick={() => {
-                  snd.soft(); setPineconeKey(''); setCloudinarySecret('');
+                  snd.bye(); setPineconeKey(''); setCloudinarySecret('');
                   supabase.auth.signOut(); setActiveTab('home');
                   showToast('👋 See you soon!', 'bye');
                 }}>Sign out</button>
@@ -306,7 +363,7 @@ function AppInner() {
               ))}
               {session && (
                 <>
-                  <button className={`mobile-nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 My Files</button>
+                  {showFiles && <button className={`mobile-nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 My Files</button>}
                   <button className={`mobile-nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
                 </>
               )}
@@ -314,7 +371,7 @@ function AppInner() {
               <div className="mobile-drawer-foot">
                 {session ? (
                   <button className="mobile-signout-btn" onClick={() => {
-                    snd.soft(); setPineconeKey(''); setCloudinarySecret('');
+                    snd.bye(); setPineconeKey(''); setCloudinarySecret('');
                     supabase.auth.signOut(); setActiveTab('home'); setMobileMenuOpen(false);
                     showToast('👋 See you soon!', 'bye');
                   }}>Sign out</button>
@@ -353,8 +410,17 @@ function AppInner() {
         <div className={`app-toast${toast ? ' visible' : ''}${toast?.type === 'bye' ? ' bye' : toast?.type === 'welcome' ? ' welcome' : ''}`}>
           {toast?.msg}
         </div>
+
+        {/* ── MUTE BUTTON (bottom-left) ───────────────────────── */}
+        <button
+          className={`mute-fab${isMuted ? ' muted' : ''}`}
+          onClick={toggleMute}
+          title={isMuted ? 'Unmute sounds' : 'Mute sounds'}
+          aria-label={isMuted ? 'Unmute' : 'Mute'}
+        >
+          {isMuted ? '🔇' : '🔊'}
+        </button>
       </div>
-    </GlobalDBProvider>
   );
 }
 

@@ -1,7 +1,7 @@
 // src/components/Upload.jsx
 import React, { useState, useRef, useEffect } from 'react';
 import './Upload.css';
-import GlobalDBToggle from './GlobalDBToggle';
+
 import { supabase } from '../supabaseClient';
 
 // ── Google Drive Picker (same helper as Search) ────────────────
@@ -207,19 +207,10 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
         <div className="glass-card upload-glass">
 
           {/* ── Header ─────────────────────────────────────── */}
-          <div className="upload-header">
-            <div>
-              <span className="section-eyebrow">// data ingestion</span>
-              <h2 className="section-h2">Upload <span>Collection</span></h2>
-              <p className="section-sub">Vectorize images into your Pinecone index for AI-powered search.</p>
-            </div>
-            {/* DB Mode toggle */}
-            <div className="upload-db-toggle">
-              <GlobalDBToggle
-                session={session}
-                onNavigateSettings={() => onNavigate?.('settings')}
-              />
-            </div>
+          <div style={{marginBottom:'28px'}}>
+            <span className="section-eyebrow">// data ingestion</span>
+            <h2 className="section-h2">Upload <span>Collection</span></h2>
+            <p className="section-sub">Vectorize images into your Pinecone index for AI-powered search.</p>
           </div>
 
           <div className="upload-form-grid">
