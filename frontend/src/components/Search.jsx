@@ -4,19 +4,20 @@ import './Search.css';
 export default function Search({ API_BASE_URL, pineconeKey, cloudinarySecret, setSelectedImageUrl }) {
   const [queryFile,    setQueryFile]    = useState(null);
   const [queryPreview, setQueryPreview] = useState(null);
-  const [minScore,     setMinScore]     = useState(55);
+  const [minScore,     setMinScore]     = useState(70);
   const [results,      setResults]      = useState([]);
   const [isSearching,  setIsSearching]  = useState(false);
   const [hasSearched,  setHasSearched]  = useState(false);
-  const [detectFaces,  setDetectFaces]  = useState(true);
+  const [detectFaces,  setDetectFaces]  = useState(false);
   const [isDrag,       setIsDrag]       = useState(false);
+  const [showFaceWarn, setShowFaceWarn] = useState(false);
   const inputRef = useRef(null);
 
   const handleDrop = (e) => {
     e.preventDefault(); e.stopPropagation(); setIsDrag(false);
     const file = e.dataTransfer.files?.[0];
     if (file?.type.startsWith('image/')) { setQueryFile(file); setQueryPreview(URL.createObjectURL(file)); setHasSearched(false); setResults([]); }
-    else alert("Please drop an image file.");
+    else alert('Please drop an image file.');
   };
   const handleChange = (e) => {
     const file = e.target.files?.[0];
@@ -25,42 +26,84 @@ export default function Search({ API_BASE_URL, pineconeKey, cloudinarySecret, se
   const clearQuery = (e) => {
     e.stopPropagation();
     setQueryFile(null); setQueryPreview(null); setHasSearched(false); setResults([]);
-    if (inputRef.current) inputRef.current.value = "";
+    if (inputRef.current) inputRef.current.value = '';
   };
 
+  const handleFaceToggle = (e) => {
+    if (e.target.checked) setShowFaceWarn(true);
+    else setDetectFaces(false);
+  };
+  const confirmFaceOn = () => { setDetectFaces(true);  setShowFaceWarn(false); };
+  const cancelFaceOn  = () => { setDetectFaces(false); setShowFaceWarn(false); };
+
   const handleSearch = async () => {
-    if (!queryFile) return alert("Please select an image to search.");
+    if (!queryFile) return alert('Please select an image to search.');
     setIsSearching(true); setHasSearched(false);
     const fd = new FormData();
-    fd.append("file", queryFile);
-    fd.append("detect_faces", detectFaces);
-    fd.append("user_pinecone_key", pineconeKey||"");
-    fd.append("user_cloudinary_url", cloudinarySecret||"");
+    fd.append('file', queryFile);
+    fd.append('detect_faces', detectFaces);
+    fd.append('user_pinecone_key', pineconeKey || '');
+    fd.append('user_cloudinary_url', cloudinarySecret || '');
     try {
-      const res = await fetch(`${API_BASE_URL}/api/search`, { method:"POST", body:fd });
-      if (!res.ok) { const e=await res.json(); throw new Error(e.detail||"Search failed."); }
+      const res = await fetch(`${API_BASE_URL}/api/search`, { method: 'POST', body: fd });
+      if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Search failed.'); }
       const data = await res.json();
-      setResults(data.results||[]); setHasSearched(true);
+      setResults(data.results || []); setHasSearched(true);
     } catch (err) { alert(`Search failed: ${err.message}`); }
     setIsSearching(false);
   };
 
-  const displayed = results.filter(r => Math.round(r.score*100) >= minScore);
+  const handleDownload = async (url, idx) => {
+    try {
+      const res  = await fetch(url);
+      const blob = await res.blob();
+      const a    = document.createElement('a');
+      a.href     = URL.createObjectURL(blob);
+      a.download = `match-${idx + 1}.jpg`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch { window.open(url, '_blank'); }
+  };
+
+  const displayed = results.filter(r => Math.round(r.score * 100) >= minScore);
 
   return (
-    <div className="page-wrap page-fade">
-      <div className="page-split">
+    <div className="search-page-wrap page-fade">
 
-        {/* ── SIDEBAR ─────────────────────────────────────────── */}
+      {showFaceWarn && (
+        <div className="face-warn-overlay" onClick={cancelFaceOn}>
+          <div className="face-warn-modal" onClick={e => e.stopPropagation()}>
+            <div className="face-warn-icon">⚠️</div>
+            <h3 className="face-warn-title">Enable Facial Recognition?</h3>
+            <p className="face-warn-body">
+              Facial Recognition runs a <strong>second AI pipeline</strong> (RetinaFace + GhostFaceNet)
+              on top of the standard object search. Because the backend runs on a <strong>low-power machine</strong>,
+              this can increase search time by <strong>3–10×</strong>.
+            </p>
+            <p className="face-warn-body" style={{marginTop:'10px'}}>
+              ✅ <strong>Keep it OFF</strong> unless you are specifically searching for people or faces in your database.
+            </p>
+            <div className="face-warn-actions">
+              <button className="face-warn-cancel" onClick={cancelFaceOn}>Keep it Off</button>
+              <button className="face-warn-confirm" onClick={confirmFaceOn}>Enable Anyway</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="search-bg-grid" aria-hidden="true" />
+
+      <div className="page-split">
         <aside className="page-sidebar">
           <div className="glass-card search-control-card">
             <span className="section-eyebrow">// smart search</span>
             <h2 className="section-h2">Query <span>Image</span></h2>
-            <p className="section-sub" style={{marginBottom:'24px'}}>Upload a reference image to search the vector database.</p>
+            <p className="section-sub" style={{marginBottom:'24px'}}>
+              Upload a reference image to search the vector database.
+            </p>
 
-            {/* Drop zone */}
             <div
-              className={`drop-area search-drop${isDrag?' drag-active':''}`}
+              className={"drop-area search-drop" + (isDrag ? ' drag-active' : '')}
               onDragOver={(e)=>{e.preventDefault();e.stopPropagation();setIsDrag(true);}}
               onDragLeave={(e)=>{e.preventDefault();e.stopPropagation();setIsDrag(false);}}
               onDrop={handleDrop}
@@ -78,14 +121,13 @@ export default function Search({ API_BASE_URL, pineconeKey, cloudinarySecret, se
                       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
                     </svg>
                   </div>
-                  <p className="drop-primary">Drag & Drop image here</p>
-                  <p className="drop-secondary">or click to browse</p>
+                  <p className="drop-primary">Drag &amp; Drop image here</p>
+                  <p className="drop-secondary">or click to browse · jpg, png, webp</p>
                 </>
               )}
               <input type="file" ref={inputRef} style={{display:'none'}} onChange={handleChange} accept="image/*" />
             </div>
 
-            {/* Slider */}
             <div className="slider-wrap">
               <div className="slider-row">
                 <span>Similarity Threshold</span>
@@ -98,23 +140,20 @@ export default function Search({ API_BASE_URL, pineconeKey, cloudinarySecret, se
               />
             </div>
 
-            {/* Face toggle */}
-            <div className="toggle-row" style={{opacity:isSearching?0.5:1,pointerEvents:isSearching?'none':'auto'}}>
-              <input type="checkbox" id="searchFaceToggle" checked={detectFaces} onChange={(e)=>setDetectFaces(e.target.checked)} disabled={isSearching} />
-              <label htmlFor="searchFaceToggle">Enable Facial Recognition (Slower)</label>
+            <div className="toggle-row" style={{opacity:isSearching?0.5:1, pointerEvents:isSearching?'none':'auto'}}>
+              <input type="checkbox" id="searchFaceToggle" checked={detectFaces} onChange={handleFaceToggle} disabled={isSearching} />
+              <label htmlFor="searchFaceToggle">
+                Enable Facial Recognition
+                <span className="toggle-hint"> (slower)</span>
+              </label>
             </div>
 
-            {/* Search button */}
-            <button className="btn-primary" onClick={handleSearch} disabled={isSearching||!queryFile}>
-              {isSearching
-                ? <><span className="search-spinner"/>Searching…</>
-                : '🔍  Execute Search'
-              }
+            <button className="btn-primary" onClick={handleSearch} disabled={isSearching || !queryFile}>
+              {isSearching ? <><span className="search-spinner" />Searching…</> : '🔍  Execute Search'}
             </button>
           </div>
         </aside>
 
-        {/* ── RESULTS ─────────────────────────────────────────── */}
         <main className="page-main">
           {displayed.length > 0 ? (
             <div className="results-section">
@@ -123,15 +162,20 @@ export default function Search({ API_BASE_URL, pineconeKey, cloudinarySecret, se
                 <span className="count-badge">{displayed.length} Results</span>
               </div>
               <div className="results-grid">
-                {displayed.map((r,i) => (
-                  <div key={i} className="result-card" onClick={() => setSelectedImageUrl(r.url)}>
-                    <img src={r.url} alt="Match" className="result-img" />
+                {displayed.map((r, i) => (
+                  <div key={i} className="result-card">
+                    <img src={r.url} alt="Match" className="result-img" onClick={() => setSelectedImageUrl(r.url)} />
                     <div className="result-overlay">
-                      <span className={`result-caption ${r.caption?.includes("Identity")?"caption-face":"caption-object"}`}>
-                        {r.caption || "Visual Match"}
+                      <span className={"result-caption " + (r.caption?.includes('Identity') ? 'caption-face' : 'caption-object')}>
+                        {r.caption || 'Visual Match'}
                       </span>
-                      <span className="result-score">{Math.round(r.score*100)}%</span>
+                      <span className="result-score">{Math.round(r.score * 100)}%</span>
                     </div>
+                    <button
+                      className="result-download-btn"
+                      onClick={(e) => { e.stopPropagation(); handleDownload(r.url, i); }}
+                      title="Download image"
+                    >⬇</button>
                   </div>
                 ))}
               </div>
@@ -140,17 +184,26 @@ export default function Search({ API_BASE_URL, pineconeKey, cloudinarySecret, se
             <div className="empty-state" style={{borderColor:'rgba(255,85,51,0.25)'}}>
               <div className="empty-icon">🏜️</div>
               <h2 className="empty-title">No Matches Found</h2>
-              <p className="empty-desc">The AI couldn't find any images above your <strong>{minScore}%</strong> threshold. Try lowering the slider.</p>
+              <p className="empty-desc">The AI could not find any images above your <strong>{minScore}%</strong> threshold. Try lowering the slider.</p>
             </div>
           ) : (
-            <div className="empty-state">
-              <div className="empty-icon">✨</div>
+            <div className="empty-state search-empty-state">
+              <div className="search-empty-visual">
+                <div className="search-pulse-ring" />
+                <div className="search-pulse-ring delay-1" />
+                <div className="search-pulse-ring delay-2" />
+                <div className="empty-icon" style={{position:'relative',zIndex:1}}>✨</div>
+              </div>
               <h2 className="empty-title">Awaiting Query</h2>
               <p className="empty-desc">Upload a query image and run a search to see AI-matched results from your vector database.</p>
+              <div className="search-hint-pills">
+                <span className="hint-pill">🖼️ Drop any image</span>
+                <span className="hint-pill">🎯 Adjust threshold</span>
+                <span className="hint-pill">🔍 Hit search</span>
+              </div>
             </div>
           )}
         </main>
-
       </div>
     </div>
   );

@@ -1,9 +1,34 @@
 /* Search.css */
+
+/* ── Page wrapper with background ───────────────────────────── */
+.search-page-wrap {
+  position: relative;
+  min-height: calc(100vh - var(--nav-h));
+  padding: 32px;
+}
+
+/* Subtle dot-grid background */
+.search-bg-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(201,246,60,0.08) 0%, transparent 50%),
+    radial-gradient(circle at 80% 70%, rgba(42,132,255,0.07) 0%, transparent 50%),
+    radial-gradient(circle at 50% 50%, rgba(255,85,51,0.04) 0%, transparent 60%);
+}
+.search-page-wrap .page-split {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Control card ────────────────────────────────────────────── */
 .search-control-card { padding: 32px; }
 .search-drop { height: 240px; margin-bottom: 24px; }
 
 .search-preview-wrap { width:100%; height:100%; position:relative; }
-.search-preview-img  { width:100%; height:100%; object-fit:contain; background:rgba(0,0,0,0.08); }
+.search-preview-img  { width:100%; height:100%; object-fit:contain; background:rgba(0,0,0,0.08); border-radius: 8px; }
 .search-clear-btn {
   position:absolute; top:10px; right:10px;
   width:28px; height:28px; border-radius:50%;
@@ -23,14 +48,144 @@
   flex-shrink:0;
 }
 @keyframes spin { to{transform:rotate(360deg)} }
-/* ── Search Responsive ───────────────────────────────────────── */
+
+.toggle-hint {
+  font-size: 0.78rem;
+  color: var(--ink-ghost);
+  font-weight: 400;
+}
+
+/* ── Result cards with download button ──────────────────────── */
+.result-card { position: relative; overflow: visible; }
+
+.result-download-btn {
+  position: absolute;
+  top: 8px; right: 8px;
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  color: var(--ink);
+  font-size: 0.9rem;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 2px 2px 0 var(--shadow-hard);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.18s, transform 0.18s, background 0.15s;
+  z-index: 3;
+}
+.result-card:hover .result-download-btn {
+  opacity: 1;
+  transform: translateY(0);
+}
+.result-download-btn:hover {
+  background: var(--lime);
+  border-color: var(--lime-dim);
+}
+
+/* ── Empty state with pulse animation ───────────────────────── */
+.search-empty-state { position: relative; }
+
+.search-empty-visual {
+  position: relative;
+  width: 80px; height: 80px;
+  margin: 0 auto 24px;
+  display: flex; align-items: center; justify-content: center;
+}
+.search-pulse-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--lime);
+  opacity: 0;
+  animation: pulseRing 2.4s cubic-bezier(0.22,1,0.36,1) infinite;
+}
+.search-pulse-ring.delay-1 { animation-delay: 0.8s; }
+.search-pulse-ring.delay-2 { animation-delay: 1.6s; }
+@keyframes pulseRing {
+  0%   { transform: scale(0.6); opacity: 0.7; }
+  100% { transform: scale(2.2); opacity: 0;   }
+}
+
+.search-hint-pills {
+  display: flex; gap: 10px; flex-wrap: wrap;
+  justify-content: center; margin-top: 20px;
+}
+.hint-pill {
+  font-family: var(--font-mono);
+  font-size: 0.7rem; letter-spacing: 0.5px;
+  padding: 6px 14px; border-radius: 20px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  color: var(--ink-dim);
+}
+
+/* ── Face warning modal ──────────────────────────────────────── */
+.face-warn-overlay {
+  position: fixed; inset: 0; z-index: 9800;
+  background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+  animation: fadeIn 0.2s ease;
+}
+@keyframes fadeIn { from{opacity:0} to{opacity:1} }
+
+.face-warn-modal {
+  background: var(--surface);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  max-width: 440px; width: 100%;
+  padding: 36px 32px 28px;
+  box-shadow: 0 24px 80px rgba(0,0,0,0.3), 6px 6px 0 var(--shadow-hard);
+  animation: slideUp 0.3s cubic-bezier(0.22,1,0.36,1);
+}
+@keyframes slideUp { from{transform:translateY(24px);opacity:0} to{transform:translateY(0);opacity:1} }
+
+.face-warn-icon  { font-size: 2.8rem; margin-bottom: 14px; display: block; text-align: center; }
+.face-warn-title {
+  font-family: var(--font-display);
+  font-size: 1.4rem; font-weight: 900;
+  color: var(--ink); text-align: center;
+  margin-bottom: 16px; letter-spacing: -0.5px;
+}
+.face-warn-body {
+  font-size: 0.9rem; line-height: 1.7;
+  color: var(--ink-dim); font-weight: 300;
+}
+.face-warn-body strong { color: var(--ink); font-weight: 700; }
+.face-warn-actions {
+  display: flex; gap: 10px; margin-top: 24px;
+}
+.face-warn-cancel {
+  flex: 1; padding: 12px;
+  background: var(--lime); color: #18110a;
+  border: 2px solid #18110a; border-radius: 10px;
+  font-family: var(--font-ui); font-size: 0.9rem; font-weight: 700;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 #18110a;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.face-warn-cancel:hover  { transform: translate(-2px,-2px); box-shadow: 5px 5px 0 #18110a; }
+.face-warn-confirm {
+  flex: 1; padding: 12px;
+  background: var(--surface-2); color: var(--ink-dim);
+  border: 2px solid var(--border-strong); border-radius: 10px;
+  font-family: var(--font-ui); font-size: 0.9rem; font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.face-warn-confirm:hover { background: rgba(255,85,51,0.1); color: var(--coral); border-color: var(--coral); }
+
+/* ── Responsive ──────────────────────────────────────────────── */
 @media (max-width: 600px) {
+  .search-page-wrap    { padding: 16px; }
   .search-control-card { padding: 20px 16px; }
-  .search-drop { height: 200px; }
-  .slider-wrap { margin-bottom: 16px; }
-  .results-head { flex-direction: column; align-items: flex-start; gap: 8px; }
-  .result-card  { border-radius: 12px; }
-  .result-overlay { padding: 8px 10px; }
-  .result-caption { font-size: 0.68rem; }
-  .result-score   { font-size: 0.85rem; }
+  .search-drop         { height: 200px; }
+  .results-head        { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .search-hint-pills   { gap: 6px; }
+  .hint-pill           { font-size: 0.65rem; padding: 5px 10px; }
+  .face-warn-modal     { padding: 28px 20px 22px; }
+  .face-warn-actions   { flex-direction: column; }
 }

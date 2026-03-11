@@ -7,13 +7,6 @@
 @media (max-width: 780px) {
   .upload-form-grid { grid-template-columns: 1fr; gap: 20px; }
 }
-@media (max-width: 600px) {
-  .upload-drop { height: 180px; }
-  .upload-stack { width: 90px; height: 90px; }
-  .stack-count  { width: 28px; height: 28px; font-size: 0.85rem; }
-  .settings-user-row { flex-wrap: wrap; gap: 10px; }
-  .settings-avatar   { width: 38px; height: 38px; }
-}
 
 .upload-drop { height: 220px; margin-bottom: 0; }
 
@@ -76,3 +69,71 @@
 .settings-msg-err { background:rgba(255,85,51,0.1); color:var(--coral); border-color:rgba(255,85,51,0.3); }
 [data-theme="dark"] .settings-msg-ok  { color:var(--mint); }
 [data-theme="dark"] .settings-msg-err { color:#ff7a60; }
+/* ── Upload extras ───────────────────────────────────────────── */
+.upload-folder-hint {
+  font-size: 0.8rem;
+  color: var(--ink-ghost);
+  line-height: 1.5;
+  margin-bottom: 10px;
+  font-family: var(--font-mono);
+}
+
+.toggle-hint {
+  font-size: 0.78rem;
+  color: var(--ink-ghost);
+  font-weight: 400;
+}
+
+.progress-sub {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-ghost);
+  margin-top: 8px;
+  text-align: center;
+}
+
+/* Face warning modal — shared with Search */
+.face-warn-overlay {
+  position: fixed; inset: 0; z-index: 9800;
+  background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(8px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+  animation: uwFadeIn 0.2s ease;
+}
+@keyframes uwFadeIn { from{opacity:0} to{opacity:1} }
+.face-warn-modal {
+  background: var(--surface);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  max-width: 440px; width: 100%;
+  padding: 36px 32px 28px;
+  box-shadow: 0 24px 80px rgba(0,0,0,0.3), 6px 6px 0 var(--shadow-hard);
+  animation: uwSlideUp 0.3s cubic-bezier(0.22,1,0.36,1);
+}
+@keyframes uwSlideUp { from{transform:translateY(24px);opacity:0} to{transform:translateY(0);opacity:1} }
+.face-warn-icon  { font-size: 2.8rem; margin-bottom: 14px; display: block; text-align: center; }
+.face-warn-title {
+  font-family: var(--font-display); font-size: 1.4rem; font-weight: 900;
+  color: var(--ink); text-align: center; margin-bottom: 16px; letter-spacing: -0.5px;
+}
+.face-warn-body  { font-size: 0.9rem; line-height: 1.7; color: var(--ink-dim); font-weight: 300; }
+.face-warn-body strong { color: var(--ink); font-weight: 700; }
+.face-warn-actions { display: flex; gap: 10px; margin-top: 24px; }
+.face-warn-cancel {
+  flex: 1; padding: 12px;
+  background: var(--lime); color: #18110a;
+  border: 2px solid #18110a; border-radius: 10px;
+  font-family: var(--font-ui); font-size: 0.9rem; font-weight: 700;
+  cursor: pointer; box-shadow: 3px 3px 0 #18110a;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.face-warn-cancel:hover { transform: translate(-2px,-2px); box-shadow: 5px 5px 0 #18110a; }
+.face-warn-confirm {
+  flex: 1; padding: 12px;
+  background: var(--surface-2); color: var(--ink-dim);
+  border: 2px solid var(--border-strong); border-radius: 10px;
+  font-family: var(--font-ui); font-size: 0.9rem; font-weight: 600;
+  cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.face-warn-confirm:hover { background: rgba(255,85,51,0.1); color: var(--coral); border-color: var(--coral); }

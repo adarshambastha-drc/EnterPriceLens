@@ -230,11 +230,16 @@ export default function App() {
             >{label}</button>
           ))}
 
-          {/* Blog dropdown */}
-          <div className={`nav-dd-wrap${blogDdOpen?' open':''}`} ref={blogRef}>
+          {/* Blog dropdown — opens on hover */}
+          <div
+            className={`nav-dd-wrap${blogDdOpen?' open':''}`}
+            ref={blogRef}
+            onMouseEnter={() => setBlogDdOpen(true)}
+            onMouseLeave={() => setBlogDdOpen(false)}
+          >
             <button
               className={`nav-link${activeTab==='blog'?' active':''}`}
-              onClick={() => { setBlogDdOpen(o=>!o); if (!blogDdOpen) snd.open(); }}
+              onClick={() => nav('blog')}
             >
               📝 Blog <span className="nav-chevron">▾</span>
             </button>
@@ -284,6 +289,9 @@ export default function App() {
                 src={session.user.user_metadata?.avatar_url
                   || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
                 alt="avatar"
+                onClick={() => nav('settings')}
+                title="Go to Settings"
+                style={{cursor:'pointer'}}
               />
               <button className="nav-signout-btn" onClick={() => { snd.soft(); setPineconeKey(''); setCloudinarySecret(''); supabase.auth.signOut(); setActiveTab('home'); showToast('👋 See you soon! Come back anytime.', 'bye'); }}>
                 Sign out
