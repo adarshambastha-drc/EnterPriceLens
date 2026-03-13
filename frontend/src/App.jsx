@@ -147,6 +147,7 @@ function AppInner() {
   const [mobileMenuOpen,   setMobileMenuOpen]   = useState(false);
   const [toast,            setToast]            = useState(null);
   const [isMuted,          setIsMuted]          = useState(false);
+  const [savedAvatarUrl,   setSavedAvatarUrl]   = useState(null);
   const blogRef      = useRef(null);
   const blogCloseRef = useRef(null);
   const toastTimer   = useRef(null);
@@ -171,12 +172,26 @@ function AppInner() {
       if (event === 'SIGNED_IN' && s) {
         const name = s.user.user_metadata?.full_name?.split(' ')[0] || s.user.email?.split('@')[0] || 'there';
         snd.login();
-        showToast(`👋 Welcome back, ${name}!`, 'welcome');
+        // FIX #welcome: check user_settings → returning vs fresh/post-delete
+        supabase.from('user_settings').select('pinecone_key').eq('user_id', s.user.id).single().then(({ data }) => {
+          const isReturning = !!(data?.pinecone_key);
+          showToast(
+            isReturning ? `👋 Welcome back, ${name}!` : `🎉 Welcome to Enterprise Lens, ${name}!`,
+            isReturning ? 'welcome' : 'fresh'
+          );
+        });
       }
-      if (event === 'SIGNED_OUT') { setPineconeKey(''); setCloudinarySecret(''); }
+      if (event === 'SIGNED_OUT') { setPineconeKey(''); setCloudinarySecret(''); setSavedAvatarUrl(null); }
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  // Load saved avatar from Supabase bucket on session change
+  useEffect(() => {
+    if (!session) { setSavedAvatarUrl(null); return; }
+    supabase.from('user_settings').select('avatar_url').eq('user_id', session.user.id).single()
+      .then(({ data }) => { if (data?.avatar_url) setSavedAvatarUrl(data.avatar_url); });
+  }, [session]);
 
   const fetchCategories = async (cldUrl) => {
     const url = (cldUrl !== undefined ? cldUrl : cloudinarySecret) || '';
@@ -331,7 +346,7 @@ function AppShell({
               <div className="nav-user-group">
                 <img
                   className="nav-avatar"
-                  src={session.user.user_metadata?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
+                  src={savedAvatarUrl || session.user.user_metadata?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
                   alt="avatar" onClick={() => nav('settings')} title="Go to Settings"
                   style={{cursor:'pointer'}} onMouseEnter={() => snd.hover()}
                 />
@@ -385,13 +400,13 @@ function AppShell({
 
         {/* ── PAGES ───────────────────────────────────────────── */}
         <main className="app-main">
-          {activeTab === 'home'     && <Home     onNavigate={nav} session={session} />}
+          {activeTab === 'home'     && <Home     onNavigate={nav} session={session} isMuted={isMuted} />}
           {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} setSelectedImageUrl={setSelectedImageUrl} session={session} />}
           {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} session={session} />}
           {activeTab === 'blog'     && <Blog     onNavigate={nav} highlightId={blogHighlightId} onHighlightConsumed={() => setBlogHighlightId(null)} />}
           {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
           {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} />}
-          {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} />}
+          {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} savedAvatarUrl={savedAvatarUrl} setSavedAvatarUrl={setSavedAvatarUrl} onAvatarUpdate={(url) => setSavedAvatarUrl(url)} onAccountDeleted={() => { setSavedAvatarUrl(null); nav('home'); }} />}
         </main>
 
         {/* ── LIGHTBOX ────────────────────────────────────────── */}
@@ -407,7 +422,7 @@ function AppShell({
 
         {showLogin && <LoginModal onClose={() => setShowLogin(false)} />}
 
-        <div className={`app-toast${toast ? ' visible' : ''}${toast?.type === 'bye' ? ' bye' : toast?.type === 'welcome' ? ' welcome' : ''}`}>
+        <div className={`app-toast${toast ? ' visible' : ''}${toast?.type === 'bye' ? ' bye' : (toast?.type === 'welcome' || toast?.type === 'fresh') ? ' welcome' : ''}`}>
           {toast?.msg}
         </div>
 

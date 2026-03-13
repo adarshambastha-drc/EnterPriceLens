@@ -27,18 +27,30 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
     setTimeout(() => setToast(null), 3500);
   };
 
-  // Load folders from Supabase
+  // FIX #6 & #7: Load folders from Cloudinary directly (source of truth)
+  // This ensures shared credentials show the same folders as Upload tab
   const loadFolders = useCallback(async () => {
-    if (!session) return;
+    if (!session || !hasKeys) { setLoadingFolders(false); return; }
     setLoadingFolders(true);
-    const { data, error } = await supabase
-      .from('user_folders')
-      .select('*')
-      .eq('user_id', session.user.id)
-      .order('created_at', { ascending: false });
-    if (!error) setFolders(data || []);
+    try {
+      const fd = new FormData();
+      fd.append('user_cloudinary_url', cloudinarySecret);
+      const res = await fetch(`${API_BASE_URL}/api/categories`, { method: 'POST', body: fd });
+      if (!res.ok) throw new Error('Failed to load folders');
+      const data = await res.json();
+      const cloudinaryFolders = (data.categories || []).map(name => ({ folder_name: name, from_cloudinary: true }));
+      setFolders(cloudinaryFolders);
+    } catch (err) {
+      // Fallback to Supabase if Cloudinary fails
+      const { data } = await supabase
+        .from('user_folders')
+        .select('*')
+        .eq('user_id', session.user.id)
+        .order('created_at', { ascending: false });
+      setFolders(data || []);
+    }
     setLoadingFolders(false);
-  }, [session]);
+  }, [session, hasKeys, cloudinarySecret, API_BASE_URL]);
 
   useEffect(() => { loadFolders(); }, [loadFolders]);
 

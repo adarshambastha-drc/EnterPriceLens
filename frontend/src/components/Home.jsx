@@ -20,10 +20,12 @@ function useReveal(threshold = 0.1) {
 }
 
 /* ─── Sound engine ────────────────────────────────────────────── */
-const snd = (() => {
+// FIX #2: makeSnd accepts isMutedRef so mute FAB works on Home too
+const makeSnd = (isMutedRef) => {
   let ctx = null;
   const getCtx = () => { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); return ctx; };
   const play = (f, type='sine', dur=0.08, vol=0.15) => {
+    if (isMutedRef.current) return;
     try {
       const c=getCtx(), o=c.createOscillator(), g=c.createGain();
       o.connect(g); g.connect(c.destination); o.type=type;
@@ -40,7 +42,7 @@ const snd = (() => {
     click:   () => play(440,'triangle',0.07,0.14),
     blogHov: () => play(780,'sine',0.035,0.048),
   };
-})();
+};
 
 /* ─── Arrow SVG ───────────────────────────────────────────────── */
 const Arrow = () => (
@@ -157,7 +159,10 @@ function HomeBlogModal({ post, onClose }) {
 /* ═══════════════════════════════════════════════════════════════
    HOME PAGE
 ═══════════════════════════════════════════════════════════════ */
-export default function Home({ onNavigate, session }) {
+export default function Home({ onNavigate, session, isMuted = false }) {
+  const isMutedRef = useRef(isMuted);
+  useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
+  const snd = useRef(makeSnd(isMutedRef)).current;
   const [activeBlog, setActiveBlog] = useState(null);
 
   const archTitleRef = useReveal(0.1);

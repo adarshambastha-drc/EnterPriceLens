@@ -96,7 +96,19 @@ export default function Search({ API_BASE_URL, pineconeKey, cloudinarySecret, se
     fd.append('user_cloudinary_url', cloudinarySecret || '');
     try {
       const res = await fetch(`${API_BASE_URL}/api/search`, { method: 'POST', body: fd });
-      if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Search failed.'); }
+      if (!res.ok) {
+        // FIX #9: Handle non-JSON and specific status codes gracefully
+        let errMsg = 'Search failed. Please try again.';
+        try {
+          const e = await res.json();
+          errMsg = e.detail || errMsg;
+        } catch {
+          if (res.status === 404) errMsg = 'Pinecone index not found. Please go to Settings and click "Verify & Save" to recreate your indexes.';
+          else if (res.status === 401) errMsg = 'Invalid Pinecone API Key. Please check your key in Settings.';
+          else if (res.status === 500) errMsg = 'Server error during search. Please try again or re-verify your keys in Settings.';
+        }
+        throw new Error(errMsg);
+      }
       const data = await res.json();
       setResults(data.results || []); setHasSearched(true);
     } catch (err) { alert(`Search failed: ${err.message}`); }

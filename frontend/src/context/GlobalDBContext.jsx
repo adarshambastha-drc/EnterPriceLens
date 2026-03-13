@@ -76,12 +76,33 @@ export function GlobalDBProvider({ children, session, pineconeKey, cloudinarySec
     }
   };
 
+  // FIX #3 & #4 — called after Reset or Delete Account
+  // Clears keys from Supabase + switches to Guest mode instantly
+  const clearPersonalKeys = async () => {
+    if (!session) return;
+    await supabase
+      .from('user_settings')
+      .upsert({
+        user_id:          session.user.id,
+        pinecone_key:     '',
+        cloudinary_secret: '',
+        updated_at:       new Date(),
+      });
+    setPersonalPinecone('');
+    setPersonalCloudinary('');
+    setHasPersonalKeys(false);
+    setIsPersonalMode(false);
+    setPineconeKey('');
+    setCloudinarySecret('');
+  };
+
   return (
     <GlobalDBContext.Provider value={{
       isPersonalMode,
       hasPersonalKeys,
       toggleMode,
       refreshPersonalKeys,
+      clearPersonalKeys,
       personalPinecone,
       personalCloudinary,
     }}>
