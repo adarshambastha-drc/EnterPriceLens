@@ -256,6 +256,7 @@ function AppInner() {
         nav={nav} toggleTheme={toggleTheme} isDark={isDark}
         BLOG_PREVIEW={BLOG_PREVIEW} showToast={showToast} fetchCategories={fetchCategories}
         blogRef={blogRef} blogCloseRef={blogCloseRef}
+        savedAvatarUrl={savedAvatarUrl} setSavedAvatarUrl={setSavedAvatarUrl}
       />
     </GlobalDBProvider>
   );
@@ -269,6 +270,7 @@ function AppShell({
   blogHighlightId, setBlogHighlightId, mobileMenuOpen, setMobileMenuOpen,
   toast, isMuted, toggleMute, nav, toggleTheme, isDark,
   BLOG_PREVIEW, showToast, fetchCategories, blogRef, blogCloseRef,
+  savedAvatarUrl, setSavedAvatarUrl,
 }) {
   const { isPersonalMode } = useGlobalDB();
 
