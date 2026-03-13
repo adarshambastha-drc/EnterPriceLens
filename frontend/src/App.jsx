@@ -96,7 +96,10 @@ function LoginModal({ onClose }) {
     snd.click(); setLoading(true);
     await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { scopes: 'https://www.googleapis.com/auth/drive.readonly' }
+      options: {
+        scopes: 'https://www.googleapis.com/auth/drive.readonly',
+        redirectTo: window.location.origin,   // FIX: tells Supabase where to return after OAuth
+      }
     });
     setLoading(false);
   };
@@ -148,9 +151,10 @@ function AppInner() {
   const [toast,            setToast]            = useState(null);
   const [isMuted,          setIsMuted]          = useState(false);
   const [savedAvatarUrl,   setSavedAvatarUrl]   = useState(null);
-  const blogRef      = useRef(null);
-  const blogCloseRef = useRef(null);
-  const toastTimer   = useRef(null);
+  const blogRef       = useRef(null);
+  const blogCloseRef  = useRef(null);
+  const toastTimer    = useRef(null);
+  const hasWelcomed   = useRef(false);
 
   const toggleMute = () => {
     const next = !isMuted;
@@ -170,6 +174,13 @@ function AppInner() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
       if (event === 'SIGNED_IN' && s) {
+        // Clean OAuth hash so Supabase stops reprocessing it
+        if (window.location.hash.includes('access_token')) {
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+        // Guard: fire welcome toast only once per login
+        if (hasWelcomed.current) return;
+        hasWelcomed.current = true;
         const name = s.user.user_metadata?.full_name?.split(' ')[0] || s.user.email?.split('@')[0] || 'there';
         snd.login();
         // FIX #welcome: check user_settings → returning vs fresh/post-delete
@@ -181,7 +192,7 @@ function AppInner() {
           );
         });
       }
-      if (event === 'SIGNED_OUT') { setPineconeKey(''); setCloudinarySecret(''); setSavedAvatarUrl(null); }
+      if (event === 'SIGNED_OUT') { setPineconeKey(''); setCloudinarySecret(''); setSavedAvatarUrl(null); hasWelcomed.current = false; }
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -191,7 +202,7 @@ function AppInner() {
     if (!session) { setSavedAvatarUrl(null); return; }
     supabase.from('user_settings').select('avatar_url').eq('user_id', session.user.id).single()
       .then(({ data }) => { if (data?.avatar_url) setSavedAvatarUrl(data.avatar_url); });
-  }, [session]);
+  }, [session?.user?.id]);  // key on user ID — avoids re-run on token refresh
 
   const fetchCategories = async (cldUrl) => {
     const url = (cldUrl !== undefined ? cldUrl : cloudinarySecret) || '';

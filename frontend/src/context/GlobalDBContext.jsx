@@ -42,7 +42,7 @@ export function GlobalDBProvider({ children, session, pineconeKey, cloudinarySec
           setCloudinarySecret('');
         }
       });
-  }, [session]);
+  }, [session?.user?.id]);  // key on user ID only — avoids cascade on token refresh
 
   const toggleMode = (wantPersonal) => {
     if (wantPersonal && !hasPersonalKeys) return;
