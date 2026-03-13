@@ -62,10 +62,7 @@ function NavDBToggle({ onNavigateSettings }) {
     snd.toggle();
     const next = !isPersonalMode;
     toggleMode(next);
-    // Log mode toggle to Loki
-    import('../hooks/useLogger').then(({ logPageVisit }) => {
-      logPageVisit('mode_toggle', undefined, next, { from: isPersonalMode ? 'personal' : 'guest', to: next ? 'personal' : 'guest' });
-    }).catch(() => {});
+    logPageVisit('mode_toggle', undefined, next, { from: isPersonalMode ? 'personal' : 'guest', to: next ? 'personal' : 'guest' });
   };
 
   return (
