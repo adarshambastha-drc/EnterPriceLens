@@ -2,6 +2,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import './Upload.css';
 import { supabase } from '../supabaseClient';
+import { useLogger, logPageVisit } from '../hooks/useLogger';
 
 function loadGapiScript() {
   return new Promise((resolve) => {
@@ -49,7 +50,7 @@ async function openDrivePickerMulti(accessToken, onFilesPicked) {
   picker.setVisible(true);
 }
 
-export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, categories, fetchCategories, session, onNavigate, showToast, snd }) {
+export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, categories, fetchCategories, session, isPersonalMode, onNavigate, showToast, snd }) {
   const [uploadFiles,    setUploadFiles]    = useState([]);
   const [categoryName,   setCategoryName]   = useState('');
   const [isUploading,    setIsUploading]    = useState(false);
@@ -60,6 +61,10 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
   const [showFaceWarn,   setShowFaceWarn]   = useState(false);
   const [driveLoading,   setDriveLoading]   = useState(false);
   const inputRef = useRef(null);
+
+  const { logEvent } = useLogger(session, isPersonalMode, 'upload');
+  // Log page visit on mount
+  React.useEffect(() => { logPageVisit('upload', session?.user?.id, isPersonalMode); }, []);
 
   const toast = showToast || ((msg) => alert(msg));
   const beep  = snd || { success: () => {}, error: () => {}, upload: () => {} };
@@ -110,12 +115,13 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
     if (e.target.checked) setShowFaceWarn(true);
     else setDetectFaces(false);
   };
-  const confirmFaceOn = () => { setDetectFaces(true);  setShowFaceWarn(false); };
-  const cancelFaceOn  = () => { setDetectFaces(false); setShowFaceWarn(false); };
+  const confirmFaceOn = () => { setDetectFaces(true);  setShowFaceWarn(false); logEvent('upload.face_recognition_toggled', { enabled: true }); };
+  const cancelFaceOn  = () => { setDetectFaces(false); setShowFaceWarn(false); logEvent('upload.face_recognition_toggled', { enabled: false }); };
 
   const handleDrivePick = async () => {
     if (!session) return;
     setDriveLoading(true);
+    logEvent('upload.drive_picker_opened');
     try {
       const accessToken = session.provider_token;
       if (!accessToken) {
@@ -138,8 +144,14 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
       toast('Select images and enter a collection name.', 'error'); return;
     }
     setIsUploading(true); setUploadProgress(0);
+    const _t0 = Date.now();
     let done = 0;
     const total = uploadFiles.length;
+    logEvent('upload.initiated', {
+      folder: categoryName, file_count: total,
+      detect_faces: detectFaces,
+      file_names: uploadFiles.slice(0,5).map(f => f.name),
+    });
     try {
       for (const file of uploadFiles) {
         const fd = new FormData();
@@ -148,6 +160,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
         fd.append('detect_faces', detectFaces);
         fd.append('user_pinecone_key', pineconeKey || '');
         fd.append('user_cloudinary_url', cloudinarySecret || '');
+        fd.append('user_id',             session?.user?.id || '');
         const res = await fetch(`${API_BASE_URL}/api/upload`, { method: 'POST', body: fd });
         if (!res.ok) {
           // FIX #9: handle non-JSON responses gracefully
@@ -177,11 +190,16 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
       setUploadProgress(100);
       await new Promise(r => setTimeout(r, 500));
       beep.upload();
+      logEvent('upload.complete', {
+        folder: categoryName, files_uploaded: done,
+        detect_faces: detectFaces, duration_ms: Date.now() - _t0,
+      });
       toast(`✅ Uploaded ${done} image${done > 1 ? 's' : ''} to "${categoryName}"!`, 'success');
       setUploadFiles([]); setCategoryName('');
       fetchCategories();
     } catch (err) {
       beep.error();
+      logEvent('upload.error', { folder: categoryName, detect_faces: detectFaces, error: err.message, duration_ms: Date.now() - _t0 });
       toast(`Upload failed: ${err.message}`, 'error');
     }
     setIsUploading(false); setUploadProgress(0);

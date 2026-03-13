@@ -95,3 +95,4 @@ deepface
 ultralytics
 tf-keras
 opencv-python-headless
+logger

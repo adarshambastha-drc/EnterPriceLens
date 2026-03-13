@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
 import { supabase } from './supabaseClient';
+import { logPageVisit } from './hooks/useLogger';
 import { GlobalDBProvider, useGlobalDB } from './context/GlobalDBContext';
 
 import Home         from './components/Home';
@@ -59,7 +60,12 @@ function NavDBToggle({ onNavigateSettings }) {
       return;
     }
     snd.toggle();
-    toggleMode(!isPersonalMode);
+    const next = !isPersonalMode;
+    toggleMode(next);
+    // Log mode toggle to Loki
+    import('../hooks/useLogger').then(({ logPageVisit }) => {
+      logPageVisit('mode_toggle', undefined, next, { from: isPersonalMode ? 'personal' : 'guest', to: next ? 'personal' : 'guest' });
+    }).catch(() => {});
   };
 
   return (
@@ -223,7 +229,9 @@ function AppInner() {
   const nav = (tab, blogId) => {
     snd.click(); setActiveTab(tab); setBlogDdOpen(false); setMobileMenuOpen(false);
     if (blogId !== undefined) setBlogHighlightId(blogId);
-  };;
+    // Log page navigation
+    logPageVisit(tab, session?.user?.id, isPersonalMode, { source: 'nav' });
+  };
   const toggleTheme = () => { snd.toggle(); setTheme(t => t==='dark'?'light':'dark'); };
   const isDark = theme === 'dark';
 
@@ -411,8 +419,8 @@ function AppShell({
         {/* ── PAGES ───────────────────────────────────────────── */}
         <main className="app-main">
           {activeTab === 'home'     && <Home     onNavigate={nav} session={session} isMuted={isMuted} />}
-          {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} setSelectedImageUrl={setSelectedImageUrl} session={session} />}
-          {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} session={session} />}
+          {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} isPersonalMode={isPersonalMode} showToast={showToast} snd={snd} setSelectedImageUrl={setSelectedImageUrl} session={session} />}
+          {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} session={session} isPersonalMode={isPersonalMode} showToast={showToast} snd={snd} />}
           {activeTab === 'blog'     && <Blog     onNavigate={nav} highlightId={blogHighlightId} onHighlightConsumed={() => setBlogHighlightId(null)} />}
           {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
           {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} />}

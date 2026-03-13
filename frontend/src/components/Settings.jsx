@@ -3,10 +3,13 @@ import React, { useState, useRef, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
 import { useGlobalDB } from '../context/GlobalDBContext';
 import './Settings.css';
+import { useLogger, logPageVisit } from '../hooks/useLogger';
 
 export default function Settings({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret, onNavigate, onAvatarUpdate, onAccountDeleted }) {
   const [activeTab, setActiveTab] = useState('profile');
   const { isPersonalMode, refreshPersonalKeys, clearPersonalKeys } = useGlobalDB();
+  const { logEvent } = useLogger(session, isPersonalMode, 'settings');
+  React.useEffect(() => { logPageVisit('settings', session?.user?.id, isPersonalMode); }, []);
 
   return (
     <div className="settings-page page-fade">
@@ -26,7 +29,7 @@ export default function Settings({ session, API_BASE_URL, pineconeKey, setPineco
           ].map(t => (
             <button key={t.id}
               className={`settings-tab-btn${activeTab === t.id ? ' active' : ''}${t.id === 'danger' ? ' danger' : ''}`}
-              onClick={() => setActiveTab(t.id)}>
+              onClick={() => { setActiveTab(t.id); logEvent('settings.tab_switched', { tab: t.id }); }}>
               <span className="stab-icon">{t.icon}</span>
               <span className="stab-label">{t.label}</span>
             </button>
@@ -127,6 +130,7 @@ function ProfileTab({ session, onAvatarUpdate }) {
       setSavedAvatarUrl(newAvatarUrl);
       setPendingFile(null); setAvatarPreview(null);
       onAvatarUpdate?.(newAvatarUrl); // sync navbar instantly
+      logEvent('settings.profile_saved', { had_custom_avatar: !!pendingFile, display_name_length: displayName.length });
       setMsg('✅ Profile updated successfully!');
     } catch (err) { setMsg('❌ ' + err.message); }
     setIsSaving(false);
@@ -141,6 +145,7 @@ function ProfileTab({ session, onAvatarUpdate }) {
       await supabase.from('user_settings').upsert({ user_id: session.user.id, avatar_url: null, updated_at: new Date() });
       setSavedAvatarUrl(null); setPendingFile(null); setAvatarPreview(null);
       onAvatarUpdate?.(null);
+      logEvent('settings.avatar_removed');
       setMsg('✅ Avatar removed. Using Google photo.');
     } catch (err) { setMsg('❌ ' + err.message); }
   };
@@ -213,6 +218,7 @@ function ConfigTab({ session, API_BASE_URL, savedPineconeKey, savedCloudinarySec
       if (error) throw error;
       setPineconeKey(pine); setCloudinarySecret(cld);
       await refreshPersonalKeys();
+      logEvent('settings.keys_saved', { indexes_mode: 'personal' });
       setMsg('✅ Keys verified and saved! Your indexes are ready. Switch to Personal mode via the navbar toggle.');
     } catch (err) { setMsg('❌ ' + err.message); }
     setIsSaving(false);
@@ -227,6 +233,7 @@ function ConfigTab({ session, API_BASE_URL, savedPineconeKey, savedCloudinarySec
       setPineconeKey(''); setCloudinarySecret('');
       setLocalPine(''); setLocalCld('');
       await refreshPersonalKeys();
+      logEvent('settings.keys_reset');
       setMsg('✅ Keys cleared. You are now in Guest mode.');
     } catch (err) { setMsg('❌ ' + err.message); }
     setIsClearing(false);
@@ -312,12 +319,14 @@ function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, setPi
   const handleReset = async () => {
     if (confirmReset !== 'RESET' || !hasOwnKeys) return;
     setIsResetting(true); setResetMsg('');
+    logEvent('settings.reset_database_attempt');
     try {
       const fd = new FormData();
       fd.append('user_pinecone_key',   pineconeKey);
       fd.append('user_cloudinary_url', cloudinarySecret);
       const res = await fetch(`${API_BASE_URL}/api/reset-database`, { method: 'POST', body: fd });
       if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Reset failed.'); }
+      logEvent('settings.reset_database_complete');
       await clearPersonalKeys(); // clears Supabase keys + switches to Guest mode
       setConfirmReset('');
       setResetMsg('✅ Database wiped and empty indexes recreated. Keys cleared — re-configure in Configuration tab.');
@@ -328,12 +337,13 @@ function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, setPi
   const handleDeleteAccount = async () => {
     if (confirmDelete !== 'DELETE') return;
     setIsDeleting(true); setDeleteMsg('');
+    logEvent('settings.delete_account_attempt');
     try {
       if (hasOwnKeys) {
         const fd = new FormData();
         fd.append('user_pinecone_key',   pineconeKey);
         fd.append('user_cloudinary_url', cloudinarySecret);
-        fd.append('user_id',             session.user.id);
+        fd.append('user_id', session.user.id);
         const res = await fetch(`${API_BASE_URL}/api/delete-account`, { method: 'POST', body: fd });
         if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Data deletion failed.'); }
       }
