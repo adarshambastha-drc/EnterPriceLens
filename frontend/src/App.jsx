@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
 import { supabase } from './supabaseClient';
+import AdminPage from './components/AdminPage';
 import { logPageVisit } from './hooks/useLogger';
 import { GlobalDBProvider, useGlobalDB } from './context/GlobalDBContext';
 
@@ -13,6 +14,7 @@ import Blog         from './components/Blog';
 import Docs         from './components/Docs';
 import FileExplorer from './components/FileExplorer';
 
+const ADMIN_EMAILS = ['adarsh.ambastha@gmail.com'];
 const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
 
 /* ── Sound engine ────────────────────────────────────────────── */
@@ -340,6 +342,7 @@ function AppShell({
             {session && (
               <>
                 {showFiles && <button className={`nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 Files</button>}
+                {session && ADMIN_EMAILS?.includes(session?.user?.email) && <button className={`nav-link${activeTab==='admin'?' active':''}`} onClick={() => nav('admin')}>🛡️ Admin</button>}
                 <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
               </>
             )}
@@ -421,6 +424,7 @@ function AppShell({
           {activeTab === 'blog'     && <Blog     onNavigate={nav} highlightId={blogHighlightId} onHighlightConsumed={() => setBlogHighlightId(null)} />}
           {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
           {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} />}
+          {activeTab === 'admin'    && session && <AdminPage session={session} />}
           {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} onAvatarUpdate={(url) => setSavedAvatarUrl(url)} onAccountDeleted={() => { setSavedAvatarUrl(null); nav('home'); }} />}
         </main>
 
