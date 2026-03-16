@@ -6,7 +6,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../supabaseClient';
 import './AdminPage.css';
 
-const ADMIN_EMAILS = ['adarsh.ambastha@gmail.com']; // add your email here
+const ADMIN_EMAILS = ['adarsh.ambastha18@gmail.com']; // add your email here
 
 const LEVEL_COLORS = {
   INFO:    '#3ecf8e',
