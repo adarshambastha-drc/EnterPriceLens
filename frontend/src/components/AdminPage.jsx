@@ -6,6 +6,42 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../supabaseClient';
 import './AdminPage.css';
 
+// Custom dropdown — works perfectly in both light and dark mode
+function CustomSelect({ value, onChange, options }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef(null);
+  const selected = options.find(o => o.value === value) || options[0];
+
+  React.useEffect(() => {
+    const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  return (
+    <div className="adm-custom-select" ref={ref}>
+      <button className="adm-custom-select-btn" onClick={() => setOpen(o => !o)} type="button">
+        <span>{selected.label}</span>
+        <span className="adm-custom-select-arrow">{open ? '▲' : '▼'}</span>
+      </button>
+      {open && (
+        <div className="adm-custom-select-dropdown">
+          {options.map(opt => (
+            <button key={opt.value}
+              className={`adm-custom-select-option ${opt.value === value ? 'active' : ''}`}
+              onClick={() => { onChange(opt.value); setOpen(false); }}
+              type="button">
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+
 const LEVEL_COLORS = { INFO: '#22c55e', WARNING: '#f59e0b', ERROR: '#ef4444' };
 
 const EVENT_ICONS = {
@@ -34,6 +70,16 @@ function timeAgo(d) {
   return new Date(d).toLocaleDateString();
 }
 
+function getUserName(profiles, userId) {
+  if (!userId || userId === 'anonymous') return null;
+  return profiles[userId]?.name || null;
+}
+
+function getUserAvatar(profiles, userId) {
+  if (!userId || userId === 'anonymous') return null;
+  return profiles[userId]?.avatar || null;
+}
+
 function shortId(id) {
   if (!id || id === 'anonymous') return null;
   return id.slice(0, 8);
@@ -58,37 +104,43 @@ function StatCard({ icon, label, value, color, trend }) {
 }
 
 // ── User Badge ─────────────────────────────────────────────────────
-function UserBadge({ userId, onClick, active }) {
+function UserBadge({ userId, profile, onClick, active }) {
   const isAnon = !userId || userId === 'anonymous';
+  const name   = profile?.name || shortId(userId) || 'Anonymous';
+  const avatar = profile?.avatar;
   return (
     <button
       className={`adm-user-badge ${active ? 'active' : ''} ${isAnon ? 'anon' : ''}`}
       onClick={onClick}
       title={userId}
     >
-      <span className="adm-user-avatar">
-        {isAnon ? '👤' : userId.slice(0, 2).toUpperCase()}
-      </span>
-      <span className="adm-user-id">
-        {isAnon ? 'Anonymous' : shortId(userId)}
-      </span>
+      {avatar
+        ? <img src={avatar} className="adm-user-avatar-img" alt={name} />
+        : <span className="adm-user-avatar">{isAnon ? '👤' : name.slice(0,2).toUpperCase()}</span>
+      }
+      <div className="adm-user-badge-info">
+        <span className="adm-user-name">{isAnon ? 'All Users' : name}</span>
+        {!isAnon && <span className="adm-user-uuid">{shortId(userId)}…</span>}
+      </div>
     </button>
   );
 }
 
 export default function AdminPage({ session }) {
-  const [isAdmin,     setIsAdmin]     = useState(null); // null=loading
-  const [logs,        setLogs]        = useState([]);
-  const [loading,     setLoading]     = useState(false);
-  const [error,       setError]       = useState('');
-  const [stats,       setStats]       = useState({});
-  const [users,       setUsers]       = useState([]); // distinct user IDs
-  const [activeUser,  setActiveUser]  = useState('ALL');
-  const [filter,      setFilter]      = useState({ level: 'ALL', event: '', mode: 'ALL' });
-  const [expanded,    setExpanded]    = useState(null);
-  const [autoRefresh, setAutoRefresh] = useState(false);
-  const [page,        setPage]        = useState(0);
-  const [view,        setView]        = useState('logs'); // 'logs' | 'users'
+  const [isAdmin,      setIsAdmin]      = useState(null); // null=loading
+  const [logs,         setLogs]         = useState([]);
+  const [loading,      setLoading]      = useState(false);
+  const [error,        setError]        = useState('');
+  const [stats,        setStats]        = useState({});
+  const [users,        setUsers]        = useState([]); // distinct user IDs
+  const [userProfiles, setUserProfiles] = useState({}); // user_id → {name, avatar}
+  const [activeUser,   setActiveUser]   = useState('ALL');
+  const [userSearch,   setUserSearch]   = useState(''); // text search in user dropdown
+  const [filter,       setFilter]       = useState({ level: 'ALL', event: '', mode: 'ALL', uuid: '' });
+  const [expanded,     setExpanded]     = useState(null);
+  const [autoRefresh,  setAutoRefresh]  = useState(false);
+  const [page,         setPage]         = useState(0);
+  const [view,         setView]         = useState('logs'); // 'logs' | 'users'
   const PAGE_SIZE = 50;
 
   // ── Admin guard via Supabase ─────────────────────────────────────
@@ -116,6 +168,24 @@ export default function AdminPage({ session }) {
     }
   }, [isAdmin]);
 
+  // ── Fetch user profiles (name + avatar from user_settings) ─────
+  const fetchUserProfiles = useCallback(async () => {
+    if (!isAdmin) return;
+    const { data } = await supabase
+      .from('user_settings')
+      .select('user_id, display_name, avatar_url');
+    if (data) {
+      const profiles = {};
+      for (const row of data) {
+        profiles[row.user_id] = {
+          name:   row.display_name || 'Unknown',
+          avatar: row.avatar_url   || null,
+        };
+      }
+      setUserProfiles(profiles);
+    }
+  }, [isAdmin]);
+
   // ── Fetch logs ───────────────────────────────────────────────────
   const fetchLogs = useCallback(async () => {
     if (!isAdmin) return;
@@ -129,6 +199,7 @@ export default function AdminPage({ session }) {
       if (filter.level !== 'ALL') q = q.eq('level', filter.level);
       if (filter.mode  !== 'ALL') q = q.eq('mode',  filter.mode);
       if (filter.event)           q = q.ilike('event', `%${filter.event}%`);
+      if (filter.uuid)            q = q.ilike('user_id', `%${filter.uuid}%`);
 
       const { data, error: err } = await q;
       if (err) throw err;
@@ -160,8 +231,8 @@ export default function AdminPage({ session }) {
   }, [isAdmin]);
 
   useEffect(() => {
-    if (isAdmin) { fetchLogs(); fetchStats(); fetchUsers(); }
-  }, [isAdmin, fetchLogs, fetchStats, fetchUsers]);
+    if (isAdmin) { fetchLogs(); fetchStats(); fetchUsers(); fetchUserProfiles(); }
+  }, [isAdmin, fetchLogs, fetchStats, fetchUsers, fetchUserProfiles]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -186,7 +257,7 @@ export default function AdminPage({ session }) {
   }
 
   const clearFilters = () => {
-    setFilter({ level: 'ALL', event: '', mode: 'ALL' });
+    setFilter({ level: 'ALL', event: '', mode: 'ALL', uuid: '' });
     setActiveUser('ALL'); setPage(0);
   };
 
@@ -234,14 +305,30 @@ export default function AdminPage({ session }) {
       {/* ── USERS PANEL (when By User view) ─────────────────────── */}
       {view === 'users' && (
         <div className="adm-users-panel">
-          <div className="adm-users-title">Select a user to see their activity:</div>
+          <div className="adm-users-panel-header">
+            <div className="adm-users-title">Select a user to see their activity:</div>
+            <input
+              className="adm-input adm-user-search"
+              placeholder="🔍 Search by name…"
+              value={userSearch}
+              onChange={e => setUserSearch(e.target.value)}
+            />
+          </div>
           <div className="adm-users-list">
-            <UserBadge userId="ALL" active={activeUser === 'ALL'}
+            <UserBadge userId="ALL" profile={null} active={activeUser === 'ALL'}
               onClick={() => { setActiveUser('ALL'); setPage(0); }} />
-            {users.map(uid => (
-              <UserBadge key={uid} userId={uid} active={activeUser === uid}
-                onClick={() => { setActiveUser(uid); setPage(0); setView('logs'); }} />
-            ))}
+            {users
+              .filter(uid => {
+                const name = userProfiles[uid]?.name || '';
+                const search = userSearch.toLowerCase();
+                return !search || name.toLowerCase().includes(search) || uid.includes(search);
+              })
+              .map(uid => (
+                <UserBadge key={uid} userId={uid} profile={userProfiles[uid]}
+                  active={activeUser === uid}
+                  onClick={() => { setActiveUser(uid); setPage(0); setView('logs'); }} />
+              ))
+            }
           </div>
         </div>
       )}
@@ -250,29 +337,40 @@ export default function AdminPage({ session }) {
       <div className="adm-filters">
         {activeUser !== 'ALL' && (
           <div className="adm-active-user-pill">
-            👤 {shortId(activeUser) || 'Anonymous'}
+            👤 {userProfiles[activeUser]?.name || shortId(activeUser) || 'Anonymous'}
+            <span className="adm-pill-uuid"> ({shortId(activeUser)}…)</span>
             <button onClick={() => { setActiveUser('ALL'); setPage(0); }}>✕</button>
           </div>
         )}
 
-        <select className="adm-select" value={filter.level}
-          onChange={e => { setFilter(f => ({...f, level: e.target.value})); setPage(0); }}>
-          <option value="ALL">All Levels</option>
-          <option value="INFO">✅ INFO</option>
-          <option value="WARNING">⚠️ WARNING</option>
-          <option value="ERROR">❌ ERROR</option>
-        </select>
+        <CustomSelect
+          value={filter.level}
+          onChange={v => { setFilter(f => ({...f, level: v})); setPage(0); }}
+          options={[
+            { value: 'ALL',     label: 'All Levels' },
+            { value: 'INFO',    label: '✅ INFO' },
+            { value: 'WARNING', label: '⚠️ WARNING' },
+            { value: 'ERROR',   label: '❌ ERROR' },
+          ]}
+        />
+        <CustomSelect
+          value={filter.mode}
+          onChange={v => { setFilter(f => ({...f, mode: v})); setPage(0); }}
+          options={[
+            { value: 'ALL',      label: 'All Modes' },
+            { value: 'personal', label: '🔑 Personal' },
+            { value: 'guest',    label: '👤 Guest' },
+          ]}
+        />
 
-        <select className="adm-select" value={filter.mode}
-          onChange={e => { setFilter(f => ({...f, mode: e.target.value})); setPage(0); }}>
-          <option value="ALL">All Modes</option>
-          <option value="personal">🔑 Personal</option>
-          <option value="guest">👤 Guest</option>
-        </select>
-
-        <input className="adm-input" placeholder="Filter by event (e.g. search, upload)…"
+        <input className="adm-input" placeholder="🔍 Filter by event…"
           value={filter.event}
           onChange={e => { setFilter(f => ({...f, event: e.target.value})); setPage(0); }} />
+
+        <input className="adm-input" placeholder="🔑 Search by UUID…"
+          value={filter.uuid}
+          onChange={e => { setFilter(f => ({...f, uuid: e.target.value})); setPage(0); }}
+          style={{fontFamily:'monospace', fontSize:'12px'}} />
 
         <button className="adm-clear" onClick={clearFilters}>✕ Clear</button>
       </div>
@@ -332,10 +430,22 @@ export default function AdminPage({ session }) {
                     <td className="adm-col-user">
                       {log.user_id === 'anonymous'
                         ? <span className="adm-anon">anon</span>
-                        : <span className="adm-uid" title={log.user_id}
+                        : <div className="adm-user-cell"
+                            title={log.user_id}
                             onClick={e => { e.stopPropagation(); setActiveUser(log.user_id); setPage(0); }}>
-                            {shortId(log.user_id)}…
-                          </span>
+                            {userProfiles[log.user_id]?.avatar
+                              ? <img src={userProfiles[log.user_id].avatar} className="adm-cell-avatar" alt="" />
+                              : <span className="adm-cell-initials">
+                                  {(userProfiles[log.user_id]?.name || 'U').slice(0,2).toUpperCase()}
+                                </span>
+                            }
+                            <div className="adm-cell-info">
+                              <span className="adm-cell-name">
+                                {userProfiles[log.user_id]?.name || shortId(log.user_id)}
+                              </span>
+                              <span className="adm-cell-uuid">{shortId(log.user_id)}…</span>
+                            </div>
+                          </div>
                       }
                     </td>
                     <td className="adm-col-ip">{log.ip || '—'}</td>

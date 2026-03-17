@@ -183,10 +183,17 @@
   background: var(--surface, #fff);
   color: var(--text-primary, #111);
   outline: none; transition: border-color 0.15s;
+  -webkit-appearance: auto;
 }
 .adm-select:focus, .adm-input:focus {
   border-color: var(--accent, #16a34a);
   box-shadow: 0 0 0 3px rgba(22,163,74,0.1);
+}
+/* Force dropdown options readable in both modes */
+.adm-select option {
+  background: var(--surface, #fff);
+  color: var(--text-primary, #111);
+  padding: 8px;
 }
 .adm-input { min-width: 220px; }
 .adm-input::placeholder { color: var(--text-muted, #9ca3af); }
@@ -343,3 +350,106 @@
   gap: 16px; margin-top: 20px;
 }
 .adm-page-num { font-size: 13px; color: var(--text-muted, #6b7280); font-weight: 600; }
+
+/* ── Custom Select Dropdown ──────────────────────────────────── */
+.adm-custom-select {
+  position: relative; display: inline-block;
+}
+.adm-custom-select-btn {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 500;
+  border: 1.5px solid var(--border, #d1d5db);
+  background: var(--surface, #fff);
+  color: var(--text-primary, #111);
+  cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  min-width: 130px; justify-content: space-between;
+}
+.adm-custom-select-btn:hover {
+  border-color: var(--accent, #16a34a);
+}
+.adm-custom-select-arrow { font-size: 9px; opacity: 0.6; }
+
+.adm-custom-select-dropdown {
+  position: absolute; top: calc(100% + 6px); left: 0;
+  min-width: 100%; z-index: 999;
+  background: var(--surface, #fff);
+  border: 1.5px solid var(--border, #d1d5db);
+  border-radius: 10px; overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+}
+.adm-custom-select-option {
+  display: block; width: 100%; padding: 10px 16px;
+  text-align: left; font-size: 13px; font-weight: 500;
+  background: none; border: none; cursor: pointer;
+  color: var(--text-primary, #111);
+  transition: background 0.1s; white-space: nowrap;
+}
+.adm-custom-select-option:hover {
+  background: var(--surface-hover, #f3f4f6);
+}
+.adm-custom-select-option.active {
+  background: var(--accent, #16a34a);
+  color: #fff;
+}
+
+/* ── User Panel Enhancements ─────────────────────────────────── */
+.adm-users-panel-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 14px; flex-wrap: wrap; gap: 10px;
+}
+.adm-user-search { min-width: 200px !important; }
+
+.adm-user-avatar-img {
+  width: 28px; height: 28px; border-radius: 50%;
+  object-fit: cover; flex-shrink: 0;
+}
+.adm-user-badge-info {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+}
+.adm-user-name {
+  font-size: 13px; font-weight: 600;
+  color: var(--text-primary, #111); line-height: 1.2;
+}
+.adm-user-badge.active .adm-user-name { color: #fff; }
+.adm-user-uuid {
+  font-size: 10px; font-family: monospace;
+  color: var(--text-muted, #6b7280); line-height: 1;
+}
+.adm-user-badge.active .adm-user-uuid { color: rgba(255,255,255,0.7); }
+
+/* ── Table User Cell ─────────────────────────────────────────── */
+.adm-user-cell {
+  display: flex; align-items: center; gap: 8px;
+  cursor: pointer; transition: opacity 0.15s;
+}
+.adm-user-cell:hover { opacity: 0.75; }
+.adm-cell-avatar {
+  width: 26px; height: 26px; border-radius: 50%;
+  object-fit: cover; flex-shrink: 0;
+  border: 1.5px solid var(--border, #e5e7eb);
+}
+.adm-cell-initials {
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent, #16a34a); color: #fff;
+  font-size: 10px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.adm-cell-info {
+  display: flex; flex-direction: column; gap: 1px;
+}
+.adm-cell-name {
+  font-size: 12px; font-weight: 600;
+  color: var(--text-primary, #111); line-height: 1.2;
+  white-space: nowrap; max-width: 120px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.adm-cell-uuid {
+  font-size: 10px; font-family: monospace;
+  color: var(--text-muted, #9ca3af); line-height: 1;
+}
+
+/* ── Active user pill UUID ───────────────────────────────────── */
+.adm-pill-uuid {
+  font-size: 10px; font-family: monospace; opacity: 0.7;
+}
