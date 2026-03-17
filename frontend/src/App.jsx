@@ -14,7 +14,7 @@ import Blog         from './components/Blog';
 import Docs         from './components/Docs';
 import FileExplorer from './components/FileExplorer';
 
-const ADMIN_EMAILS = ['adarsh.ambastha@gmail.com'];
+const ADMIN_USER_ID = import.meta.env.VITE_ADMIN_USER_ID || '';
 const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
 
 /* ── Sound engine ────────────────────────────────────────────── */
@@ -228,8 +228,6 @@ function AppInner() {
   const nav = (tab, blogId) => {
     snd.click(); setActiveTab(tab); setBlogDdOpen(false); setMobileMenuOpen(false);
     if (blogId !== undefined) setBlogHighlightId(blogId);
-    // Log page navigation
-    logPageVisit(tab, session?.user?.id, isPersonalMode, { source: 'nav' });
   };
   const toggleTheme = () => { snd.toggle(); setTheme(t => t==='dark'?'light':'dark'); };
   const isDark = theme === 'dark';
@@ -281,9 +279,15 @@ function AppShell({
 }) {
   const { isPersonalMode } = useGlobalDB();
 
+  // Wrap nav to include logging with isPersonalMode in scope
+  const navWithLog = (tab, blogId) => {
+    nav(tab, blogId);
+    logPageVisit(tab, session?.user?.id, isPersonalMode, { source: 'nav' });
+  };
+
   // Redirect away from Files if user switches to guest mode
   useEffect(() => {
-    if (activeTab === 'explorer' && !isPersonalMode) nav('home');
+    if (activeTab === 'explorer' && !isPersonalMode) navWithLog('home');
   }, [isPersonalMode]);
 
   // Files tab only visible when logged in AND in personal mode
@@ -293,7 +297,7 @@ function AppShell({
       <div className="app-root">
         {/* ── NAVBAR ──────────────────────────────────────────── */}
         <header className="app-navbar">
-          <button className="nav-logo-btn" onClick={() => nav('home')}>
+          <button className="nav-logo-btn" onClick={() => navWithLog('home')}>
             <span className="nav-logo-mark">🔍</span>
             <span className="nav-logo-word">Enterprise<em>Lens</em></span>
             {session && <span className="nav-pro-badge">PRO</span>}
@@ -305,7 +309,7 @@ function AppShell({
               {tab:'search', label:'🔍 Search'},
               {tab:'upload', label:'☁️ Upload'},
             ].map(({tab,label}) => (
-              <button key={tab} className={`nav-link${activeTab===tab?' active':''}`} onClick={() => nav(tab)}>{label}</button>
+              <button key={tab} className={`nav-link${activeTab===tab?' active':''}`} onClick={() => navWithLog(tab)}>{label}</button>
             ))}
             <div
               className={`nav-dd-wrap${blogDdOpen?' open':''}`}
@@ -313,7 +317,7 @@ function AppShell({
               onMouseEnter={() => { clearTimeout(blogCloseRef.current); setBlogDdOpen(true); }}
               onMouseLeave={() => { blogCloseRef.current = setTimeout(() => setBlogDdOpen(false), 220); }}
             >
-              <button className={`nav-link${activeTab==='blog'?' active':''}`} onClick={() => nav('blog')}>
+              <button className={`nav-link${activeTab==='blog'?' active':''}`} onClick={() => navWithLog('blog')}>
                 📝 Blog <span className="nav-chevron">▾</span>
               </button>
               <div
@@ -323,11 +327,11 @@ function AppShell({
               >
                 <div className="nav-dd-head">
                   <span className="nav-dd-label">// recent posts</span>
-                  <button className="nav-dd-see-all" onClick={() => nav('blog')}>All posts →</button>
+                  <button className="nav-dd-see-all" onClick={() => navWithLog('blog')}>All posts →</button>
                 </div>
                 <div className="nav-dd-list">
                   {BLOG_PREVIEW.map((p,i) => (
-                    <button key={i} className="nav-dd-item" onClick={() => { nav('blog', p.id); }}>
+                    <button key={i} className="nav-dd-item" onClick={() => { navWithLog('blog', p.id); }}>
                       <span className="nav-dd-emoji">{p.emoji}</span>
                       <div className="nav-dd-body">
                         <span className="nav-dd-tag">{p.tag}</span>
@@ -341,12 +345,12 @@ function AppShell({
             </div>
             {session && (
               <>
-                {showFiles && <button className={`nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 Files</button>}
-                {session && ADMIN_EMAILS?.includes(session?.user?.email) && <button className={`nav-link${activeTab==='admin'?' active':''}`} onClick={() => nav('admin')}>🛡️ Admin</button>}
-                <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
+                {showFiles && <button className={`nav-link${activeTab==='explorer'?' active':''}`} onClick={() => navWithLog('explorer')}>📂 Files</button>}
+                {session && ADMIN_USER_ID && session?.user?.id === ADMIN_USER_ID && <button className={`nav-link${activeTab==='admin'?' active':''}`} onClick={() => navWithLog('admin')}>🛡️ Admin</button>}
+                <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => navWithLog('settings')}>⚙️ Settings</button>
               </>
             )}
-            <button className={`nav-link${activeTab==='docs'?' active':''}`} onClick={() => nav('docs')}>📖 Docs</button>
+            <button className={`nav-link${activeTab==='docs'?' active':''}`} onClick={() => navWithLog('docs')}>📖 Docs</button>
           </nav>
 
           <button
@@ -356,7 +360,7 @@ function AppShell({
           ><span/><span/><span/></button>
 
           <div className="nav-right">
-            {session && <NavDBToggle onNavigateSettings={() => nav('settings')} />}
+            {session && <NavDBToggle onNavigateSettings={() => navWithLog('settings')} />}
             <button className="nav-theme-btn" onClick={toggleTheme} title={isDark?'Light mode':'Dark mode'}>
               {isDark ? '☀️' : '🌙'}
             </button>
@@ -365,7 +369,7 @@ function AppShell({
                 <img
                   className="nav-avatar"
                   src={savedAvatarUrl || session.user.user_metadata?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
-                  alt="avatar" onClick={() => nav('settings')} title="Go to Settings"
+                  alt="avatar" onClick={() => navWithLog('settings')} title="Go to Settings"
                   style={{cursor:'pointer'}} onMouseEnter={() => snd.hover()}
                 />
                 <button className="nav-signout-btn" onClick={() => {
@@ -392,12 +396,12 @@ function AppShell({
                 {tab:'home',label:'🏠 Home'},{tab:'search',label:'🔍 Search'},
                 {tab:'upload',label:'☁️ Upload'},{tab:'blog',label:'📝 Blog'},{tab:'docs',label:'📖 Docs'},
               ].map(({tab,label}) => (
-                <button key={tab} className={`mobile-nav-link${activeTab===tab?' active':''}`} onClick={() => nav(tab)}>{label}</button>
+                <button key={tab} className={`mobile-nav-link${activeTab===tab?' active':''}`} onClick={() => navWithLog(tab)}>{label}</button>
               ))}
               {session && (
                 <>
-                  {showFiles && <button className={`mobile-nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 My Files</button>}
-                  <button className={`mobile-nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
+                  {showFiles && <button className={`mobile-nav-link${activeTab==='explorer'?' active':''}`} onClick={() => navWithLog('explorer')}>📂 My Files</button>}
+                  <button className={`mobile-nav-link${activeTab==='settings'?' active':''}`} onClick={() => navWithLog('settings')}>⚙️ Settings</button>
                 </>
               )}
               <div className="mobile-drawer-divider"/>
@@ -425,7 +429,7 @@ function AppShell({
           {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
           {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} />}
           {activeTab === 'admin'    && session && <AdminPage session={session} />}
-          {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} onAvatarUpdate={(url) => setSavedAvatarUrl(url)} onAccountDeleted={() => { setSavedAvatarUrl(null); nav('home'); }} />}
+          {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} onAvatarUpdate={(url) => setSavedAvatarUrl(url)} onAccountDeleted={() => { setSavedAvatarUrl(null); navWithLog('home'); }} />}
         </main>
 
         {/* ── LIGHTBOX ────────────────────────────────────────── */}
