@@ -277,6 +277,15 @@ function AppShell({
   savedAvatarUrl, setSavedAvatarUrl,
 }) {
   const { isPersonalMode } = useGlobalDB();
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  // Check admin status from Supabase
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    supabase.from('user_settings').select('is_admin')
+      .eq('user_id', session.user.id).single()
+      .then(({ data }) => setIsAdmin(!!data?.is_admin));
+  }, [session]);
 
   // Wrap nav to include logging with isPersonalMode in scope
   const navWithLog = (tab, blogId) => {
@@ -345,7 +354,7 @@ function AppShell({
             {session && (
               <>
                 {showFiles && <button className={`nav-link${activeTab==='explorer'?' active':''}`} onClick={() => navWithLog('explorer')}>📂 Files</button>}
-                {session && <button className={`nav-link${activeTab==='admin'?' active':''}`} onClick={() => navWithLog('admin')}>🛡️ Admin</button>}
+                {session && isAdmin && <button className={`nav-link${activeTab==='admin'?' active':''}`} onClick={() => navWithLog('admin')}>🛡️ Admin</button>}
                 <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => navWithLog('settings')}>⚙️ Settings</button>
               </>
             )}
