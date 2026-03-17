@@ -20,12 +20,10 @@ function useReveal(threshold = 0.1) {
 }
 
 /* ─── Sound engine ────────────────────────────────────────────── */
-// FIX #2: makeSnd accepts isMutedRef so mute FAB works on Home too
-const makeSnd = (isMutedRef) => {
+const snd = (() => {
   let ctx = null;
   const getCtx = () => { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); return ctx; };
   const play = (f, type='sine', dur=0.08, vol=0.15) => {
-    if (isMutedRef.current) return;
     try {
       const c=getCtx(), o=c.createOscillator(), g=c.createGain();
       o.connect(g); g.connect(c.destination); o.type=type;
@@ -42,7 +40,7 @@ const makeSnd = (isMutedRef) => {
     click:   () => play(440,'triangle',0.07,0.14),
     blogHov: () => play(780,'sine',0.035,0.048),
   };
-};
+})();
 
 /* ─── Arrow SVG ───────────────────────────────────────────────── */
 const Arrow = () => (
@@ -159,10 +157,7 @@ function HomeBlogModal({ post, onClose }) {
 /* ═══════════════════════════════════════════════════════════════
    HOME PAGE
 ═══════════════════════════════════════════════════════════════ */
-export default function Home({ onNavigate, session, isMuted = false }) {
-  const isMutedRef = useRef(isMuted);
-  useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
-  const snd = useRef(makeSnd(isMutedRef)).current;
+export default function Home({ onNavigate, session, isMuted, savedAvatarUrl }) {
   const [activeBlog, setActiveBlog] = useState(null);
 
   const archTitleRef = useReveal(0.1);
@@ -178,7 +173,8 @@ export default function Home({ onNavigate, session, isMuted = false }) {
   const displayName = session?.user?.user_metadata?.full_name?.split(' ')[0]
     || session?.user?.email?.split('@')[0]
     || null;
-  const avatarUrl = session?.user?.user_metadata?.avatar_url
+  const avatarUrl = savedAvatarUrl
+    || session?.user?.user_metadata?.avatar_url
     || (session ? `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64` : null);
 
   return (

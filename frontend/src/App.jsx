@@ -430,7 +430,7 @@ function AppShell({
 
         {/* ── PAGES ───────────────────────────────────────────── */}
         <main className="app-main">
-          {activeTab === 'home'     && <Home     onNavigate={nav} session={session} isMuted={isMuted} />}
+          {activeTab === 'home'     && <Home     onNavigate={nav} session={session} isMuted={isMuted} savedAvatarUrl={savedAvatarUrl} />}
           {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} isPersonalMode={isPersonalMode} showToast={showToast} snd={snd} setSelectedImageUrl={setSelectedImageUrl} session={session} />}
           {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} session={session} isPersonalMode={isPersonalMode} showToast={showToast} snd={snd} />}
           {activeTab === 'blog'     && <Blog     onNavigate={nav} highlightId={blogHighlightId} onHighlightConsumed={() => setBlogHighlightId(null)} />}
