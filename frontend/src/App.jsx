@@ -14,7 +14,6 @@ import Blog         from './components/Blog';
 import Docs         from './components/Docs';
 import FileExplorer from './components/FileExplorer';
 
-const ADMIN_USER_ID = import.meta.env.VITE_ADMIN_USER_ID || '';
 const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
 
 /* ── Sound engine ────────────────────────────────────────────── */
@@ -346,7 +345,7 @@ function AppShell({
             {session && (
               <>
                 {showFiles && <button className={`nav-link${activeTab==='explorer'?' active':''}`} onClick={() => navWithLog('explorer')}>📂 Files</button>}
-                {session && ADMIN_USER_ID && session?.user?.id === ADMIN_USER_ID && <button className={`nav-link${activeTab==='admin'?' active':''}`} onClick={() => navWithLog('admin')}>🛡️ Admin</button>}
+                {session && <button className={`nav-link${activeTab==='admin'?' active':''}`} onClick={() => navWithLog('admin')}>🛡️ Admin</button>}
                 <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => navWithLog('settings')}>⚙️ Settings</button>
               </>
             )}

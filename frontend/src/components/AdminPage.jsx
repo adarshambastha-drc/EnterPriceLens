@@ -6,7 +6,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../supabaseClient';
 import './AdminPage.css';
 
-const ADMIN_EMAILS = ['adarsh.ambastha18@gmail.com']; // add your email here
+// Admin check via Supabase — no env vars needed
 
 const LEVEL_COLORS = {
   INFO:    '#3ecf8e',
@@ -63,7 +63,20 @@ export default function AdminPage({ session }) {
   const PAGE_SIZE = 50;
 
   // Admin guard
-  const isAdmin = ADMIN_EMAILS.includes(session?.user?.email);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  // Check admin status from Supabase user_settings table
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    supabase
+      .from('user_settings')
+      .select('is_admin')
+      .eq('user_id', session.user.id)
+      .single()
+      .then(({ data }) => {
+        if (data?.is_admin) setIsAdmin(true);
+      });
+  }, [session]);
 
   const fetchLogs = useCallback(async () => {
     if (!isAdmin) return;
