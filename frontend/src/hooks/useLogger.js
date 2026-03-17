@@ -80,10 +80,20 @@ export function useLogger(session, isPersonalMode, currentPage) {
  * logPageVisit — standalone helper (no hook needed).
  * Call on component mount to record page visits.
  */
-export function logPageVisit(page, userId, isPersonalMode, extra = {}) {
-  _sendLog('page.visit', userId || 'anonymous', page, {
+export function logPageVisit(page, userId, isPersonalMode, extra = {}, session = null) {
+  const meta = {
     mode:  isPersonalMode ? 'personal' : 'guest',
     label: PAGE_LABELS[page] || page,
     ...extra,
-  });
+  };
+  // Include Google display name + avatar so Admin page can show real names
+  if (session?.user) {
+    meta.display_name = session.user.user_metadata?.full_name
+                     || session.user.user_metadata?.name
+                     || null;
+    meta.avatar_url   = session.user.user_metadata?.avatar_url
+                     || session.user.user_metadata?.picture
+                     || null;
+  }
+  _sendLog('page.visit', userId || 'anonymous', page, meta);
 }

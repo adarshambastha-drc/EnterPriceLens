@@ -64,7 +64,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
 
   const { logEvent } = useLogger(session, isPersonalMode, 'upload');
   // Log page visit on mount
-  React.useEffect(() => { logPageVisit('upload', session?.user?.id, isPersonalMode); }, []);
+  React.useEffect(() => { logPageVisit('upload', session?.user?.id, isPersonalMode, {}, session); }, []);
 
   const toast = showToast || ((msg) => alert(msg));
   const beep  = snd || { success: () => {}, error: () => {}, upload: () => {} };

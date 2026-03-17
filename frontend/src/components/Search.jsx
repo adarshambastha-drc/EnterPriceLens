@@ -59,7 +59,7 @@ export default function Search({
 
   // Log page visit once on mount
   useEffect(() => {
-    logPageVisit('search', session?.user?.id, isPersonalMode);
+    logPageVisit('search', session?.user?.id, isPersonalMode, {}, session);
   }, []);
 
   const handleDrop = (e) => {

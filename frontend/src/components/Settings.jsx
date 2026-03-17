@@ -9,7 +9,7 @@ export default function Settings({ session, API_BASE_URL, pineconeKey, setPineco
   const [activeTab, setActiveTab] = useState('profile');
   const { isPersonalMode, refreshPersonalKeys, clearPersonalKeys } = useGlobalDB();
   const { logEvent } = useLogger(session, isPersonalMode, 'settings');
-  React.useEffect(() => { logPageVisit('settings', session?.user?.id, isPersonalMode); }, []);
+  React.useEffect(() => { logPageVisit('settings', session?.user?.id, isPersonalMode, {}, session); }, []);
 
   return (
     <div className="settings-page page-fade">

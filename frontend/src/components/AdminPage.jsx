@@ -168,22 +168,71 @@ export default function AdminPage({ session }) {
     }
   }, [isAdmin]);
 
-  // ── Fetch user profiles (name + avatar from user_settings) ─────
+  // ── Fetch user profiles ─────────────────────────────────────────
+  // Strategy: user_settings has display_name for users who saved profile
+  // For others: fall back to Supabase auth identities (Google name/avatar)
   const fetchUserProfiles = useCallback(async () => {
     if (!isAdmin) return;
-    const { data } = await supabase
+
+    // 1. Get all user_ids from logs
+    const { data: logUsers } = await supabase
+      .from('app_logs')
+      .select('user_id')
+      .neq('user_id', 'anonymous');
+
+    const uniqueIds = [...new Set((logUsers || []).map(r => r.user_id))];
+    if (!uniqueIds.length) return;
+
+    // 2. Get saved profiles from user_settings
+    const { data: settings } = await supabase
       .from('user_settings')
-      .select('user_id, display_name, avatar_url');
-    if (data) {
-      const profiles = {};
-      for (const row of data) {
-        profiles[row.user_id] = {
-          name:   row.display_name || 'Unknown',
-          avatar: row.avatar_url   || null,
-        };
-      }
-      setUserProfiles(profiles);
+      .select('user_id, display_name, avatar_url')
+      .in('user_id', uniqueIds);
+
+    const settingsMap = {};
+    for (const row of (settings || [])) {
+      settingsMap[row.user_id] = {
+        name:   row.display_name || null,
+        avatar: row.avatar_url   || null,
+      };
     }
+
+    // 3. For users without saved profile — get from auth metadata
+    // Supabase stores Google name/avatar in auth.users.raw_user_meta_data
+    // We can access this via the identities using admin client
+    // Workaround: fetch each user's metadata via auth API
+    const profiles = {};
+    for (const uid of uniqueIds) {
+      const saved = settingsMap[uid];
+      // Try to get Google metadata from Supabase auth
+      // Note: supabase.auth.admin requires service role — not available on client
+      // So we use a different approach: store google name in app_logs data field
+      const name   = saved?.name   || null;
+      const avatar = saved?.avatar || null;
+
+      // Fallback: look in recent logs for this user's frontend.page.visit
+      // which contains user_metadata from the session
+      if (!name) {
+        const { data: recentLog } = await supabase
+          .from('app_logs')
+          .select('data')
+          .eq('user_id', uid)
+          .not('data', 'is', null)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .single();
+
+        const logName   = recentLog?.data?.display_name || recentLog?.data?.name || null;
+        const logAvatar = recentLog?.data?.avatar_url   || null;
+        profiles[uid] = {
+          name:   name   || logName   || `User ${uid.slice(0,6)}`,
+          avatar: avatar || logAvatar || null,
+        };
+      } else {
+        profiles[uid] = { name, avatar };
+      }
+    }
+    setUserProfiles(profiles);
   }, [isAdmin]);
 
   // ── Fetch logs ───────────────────────────────────────────────────
