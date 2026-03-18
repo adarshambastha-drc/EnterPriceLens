@@ -47,6 +47,9 @@ export default function Search({
   const [results,      setResults]      = useState([]);
   const [isSearching,  setIsSearching]  = useState(false);
   const [hasSearched,  setHasSearched]  = useState(false);
+  const [faceGroups,   setFaceGroups]   = useState([]);     // V3 face mode
+  const [searchMode,   setSearchMode]   = useState('object'); // 'face' | 'object'
+  const [activeFace,   setActiveFace]   = useState(null);   // selected face group idx
   const [detectFaces,  setDetectFaces]  = useState(false);
   const [isDrag,       setIsDrag]       = useState(false);
   const [showFaceWarn, setShowFaceWarn] = useState(false);
@@ -67,7 +70,7 @@ export default function Search({
     const file = e.dataTransfer.files?.[0];
     if (file?.type.startsWith('image/')) {
       setQueryFile(file); setQueryPreview(URL.createObjectURL(file));
-      setHasSearched(false); setResults([]);
+      setHasSearched(false); setResults([]); setFaceGroups([]); setSearchMode('object'); setActiveFace(null);
       logEvent('search.image_dropped', { filename: file.name, size_kb: Math.round(file.size / 1024) });
     } else toast('Please drop an image file.', 'error');
   };
@@ -76,14 +79,14 @@ export default function Search({
     const file = e.target.files?.[0];
     if (file) {
       setQueryFile(file); setQueryPreview(URL.createObjectURL(file));
-      setHasSearched(false); setResults([]);
+      setHasSearched(false); setResults([]); setFaceGroups([]); setSearchMode('object'); setActiveFace(null);
       logEvent('search.image_selected', { filename: file.name, size_kb: Math.round(file.size / 1024) });
     }
   };
 
   const clearQuery = (e) => {
     e.stopPropagation();
-    setQueryFile(null); setQueryPreview(null); setHasSearched(false); setResults([]);
+    setQueryFile(null); setQueryPreview(null); setHasSearched(false); setResults([]); setFaceGroups([]); setSearchMode('object'); setActiveFace(null);
     if (inputRef.current) inputRef.current.value = '';
     logEvent('search.image_cleared');
   };
@@ -111,7 +114,7 @@ export default function Search({
       }
       await openDrivePicker(accessToken, (file) => {
         setQueryFile(file); setQueryPreview(URL.createObjectURL(file));
-        setHasSearched(false); setResults([]);
+        setHasSearched(false); setResults([]); setFaceGroups([]); setSearchMode('object'); setActiveFace(null);
         logEvent('search.drive_image_picked', { filename: file.name });
         setDriveLoading(false);
       });
@@ -153,15 +156,25 @@ export default function Search({
         throw new Error(errMsg);
       }
       const data = await res.json();
-      const all  = data.results || [];
-      setResults(all); setHasSearched(true);
+      // V3: handle both face_groups (face mode) and results (object mode)
+      const faceGroups = data.face_groups || [];
+      const all        = data.results     || [];
+      setFaceGroups(faceGroups);
+      setResults(all);
+      setSearchMode(data.mode || 'object');
+      setHasSearched(true);
       beep.success();
       logEvent('search.complete', {
         filename:               queryFile.name,
         detect_faces:           detectFaces,
-        results_total:          all.length,
-        results_above_threshold: all.filter(r => Math.round(r.score * 100) >= minScore).length,
-        top_score:              all[0]?.score || 0,
+        search_mode:            data.mode || 'object',
+        face_groups:            faceGroups.length,
+        results_total:          data.mode === 'face'
+                                  ? faceGroups.reduce((s,g) => s + g.matches.length, 0)
+                                  : all.length,
+        top_score:              data.mode === 'face'
+                                  ? (faceGroups[0]?.matches[0]?.score || 0)
+                                  : (all[0]?.score || 0),
         duration_ms:            Date.now() - t0,
       });
     } catch (err) {
@@ -298,7 +311,95 @@ export default function Search({
         </aside>
 
         <main className="page-main">
-          {displayed.length > 0 ? (
+          {/* ── V3 FACE MODE — grouped by detected face ───────── */}
+          {hasSearched && searchMode === 'face' && faceGroups.length > 0 ? (
+            <div className="results-section">
+              <div className="results-head">
+                <h2 className="results-title">
+                  👥 {faceGroups.length} Face{faceGroups.length > 1 ? 's' : ''} Detected
+                </h2>
+                <span className="count-badge">
+                  {faceGroups.reduce((s,g) => s + g.matches.length, 0)} Total Matches
+                </span>
+              </div>
+
+              {/* Face selector circles */}
+              <div className="face-selector-row">
+                {faceGroups.map((group, gi) => (
+                  <button
+                    key={gi}
+                    className={`face-selector-btn ${activeFace === gi ? 'active' : ''}`}
+                    onClick={() => setActiveFace(activeFace === gi ? null : gi)}
+                    title={`Face ${gi + 1} — ${group.matches.length} matches`}
+                  >
+                    {group.query_face_crop ? (
+                      <img
+                        src={`data:image/jpeg;base64,${group.query_face_crop}`}
+                        alt={`Face ${gi + 1}`}
+                        className="face-selector-img"
+                      />
+                    ) : (
+                      <span className="face-selector-placeholder">👤</span>
+                    )}
+                    <span className="face-selector-count">{group.matches.length}</span>
+                  </button>
+                ))}
+                {activeFace !== null && (
+                  <button className="face-selector-clear" onClick={() => setActiveFace(null)}>
+                    Show All
+                  </button>
+                )}
+              </div>
+
+              {/* Results for selected or all faces */}
+              {(activeFace !== null ? [faceGroups[activeFace]] : faceGroups).map((group, gi) => (
+                <div key={gi} className="face-group-section">
+                  <div className="face-group-header">
+                    {group.query_face_crop && (
+                      <img
+                        src={`data:image/jpeg;base64,${group.query_face_crop}`}
+                        className="face-group-thumb"
+                        alt="face"
+                      />
+                    )}
+                    <span className="face-group-label">
+                      Face {activeFace !== null ? activeFace + 1 : gi + 1}
+                    </span>
+                    <span className="count-badge">{group.matches.length} matches</span>
+                  </div>
+                  <div className="results-grid">
+                    {group.matches
+                      .filter(r => Math.round(r.score * 100) >= minScore)
+                      .map((r, i) => (
+                        <div key={i} className="result-card">
+                          <img src={r.url} alt="Match" className="result-img"
+                            onClick={() => handleResultView(r.url, i + 1)} />
+                          <div className="result-overlay">
+                            <span className="result-caption caption-face">👤 Identity Match</span>
+                            <span className="result-score">{Math.round(r.score * 100)}%</span>
+                          </div>
+                          <button className="result-download-btn"
+                            onClick={(e) => { e.stopPropagation(); handleDownload(r.url, i); }}
+                            title="Download">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+                            </svg>
+                          </button>
+                          <button className="result-zoom-btn"
+                            onClick={() => handleResultView(r.url, i + 1)} title="View full size">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                              <path d="M15 3h6m0 0v6m0-6l-7 7M9 21H3m0 0v-6m0 6l7-7"/>
+                            </svg>
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+          /* ── OBJECT MODE — original flat results ─────────────── */
+          ) : hasSearched && searchMode !== 'face' && displayed.length > 0 ? (
             <div className="results-section">
               <div className="results-head">
                 <h2 className="results-title">Matches Found</h2>
@@ -331,12 +432,16 @@ export default function Search({
                 ))}
               </div>
             </div>
+
+          /* ── NO RESULTS ──────────────────────────────────────── */
           ) : hasSearched ? (
             <div className="empty-state" style={{borderColor:'rgba(255,85,51,0.25)'}}>
               <div className="empty-icon">🏜️</div>
               <h2 className="empty-title">No Matches Found</h2>
               <p className="empty-desc">No images above <strong>{minScore}%</strong> threshold. Try lowering the slider.</p>
             </div>
+
+          /* ── AWAITING QUERY ───────────────────────────────────── */
           ) : (
             <div className="empty-state search-empty-state">
               <div className="search-empty-visual">

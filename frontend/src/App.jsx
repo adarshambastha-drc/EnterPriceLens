@@ -14,7 +14,7 @@ import Blog         from './components/Blog';
 import Docs         from './components/Docs';
 import FileExplorer from './components/FileExplorer';
 
-const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://adarshdrc-visual-search-api.hf.space";
 
 /* ── Sound engine ────────────────────────────────────────────── */
 let _sndMuted = false;
