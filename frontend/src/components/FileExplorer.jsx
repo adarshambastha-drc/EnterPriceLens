@@ -10,6 +10,8 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
   const [loadingFolders,   setLoadingFolders]   = useState(true);
   const [loadingImages,    setLoadingImages]    = useState(false);
   const [toast,            setToast]            = useState(null);
+  const [page,             setPage]             = useState(1);
+  const PAGE_SIZE = 30; // images per page
 
   // Delete image state
   const [deleteImgTarget,  setDeleteImgTarget]  = useState(null);
@@ -72,6 +74,7 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
 
   const handleSelectFolder = (folder) => {
     setSelectedFolder(folder);
+    setPage(1);
     loadImages(folder.folder_name);
   };
 
@@ -270,12 +273,20 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
                 <h2 className="explorer-folder-title">
                   📁 {selectedFolder.folder_name}
                 </h2>
-                <span className="explorer-count-badge">{images.length} images</span>
+                <span className="explorer-count-badge">
+                  {Math.min(page * PAGE_SIZE, images.length)} / {images.length} images
+                </span>
               </div>
               <div className="explorer-image-grid">
-                {images.map((img, i) => (
+                {images.slice(0, page * PAGE_SIZE).map((img, i) => (
                   <div key={i} className="explorer-img-card">
-                    <img src={img.url} alt={img.public_id} className="explorer-img" />
+                    <img
+                      src={img.url}
+                      alt={img.public_id}
+                      className="explorer-img"
+                      loading="lazy"
+                      decoding="async"
+                    />
                     <div className="explorer-img-overlay">
                       <button
                         className="explorer-img-delete"
@@ -286,6 +297,17 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
                   </div>
                 ))}
               </div>
+              {/* Load more button */}
+              {images.length > page * PAGE_SIZE && (
+                <div style={{display:'flex', justifyContent:'center', marginTop:'24px'}}>
+                  <button
+                    className="explorer-load-more-btn"
+                    onClick={() => setPage(p => p + 1)}
+                  >
+                    Load more · {images.length - page * PAGE_SIZE} remaining
+                  </button>
+                </div>
+              )}
             </>
           )}
         </main>
