@@ -213,17 +213,24 @@ export default function AdminPage({ session }) {
       // Fallback: look in recent logs for this user's frontend.page.visit
       // which contains user_metadata from the session
       if (!name) {
+        // Look for page.visit logs which carry display_name + avatar_url
         const { data: recentLog } = await supabase
           .from('app_logs')
           .select('data')
           .eq('user_id', uid)
+          .eq('event', 'page.visit')
           .not('data', 'is', null)
           .order('created_at', { ascending: false })
           .limit(1)
           .single();
 
-        const logName   = recentLog?.data?.display_name || recentLog?.data?.name || null;
-        const logAvatar = recentLog?.data?.avatar_url   || null;
+        const logName   = recentLog?.data?.display_name
+                       || recentLog?.data?.name
+                       || null;
+        // useLogger sends avatar_url (custom) or picture (Google OAuth)
+        const logAvatar = recentLog?.data?.avatar_url
+                       || recentLog?.data?.picture
+                       || null;
         profiles[uid] = {
           name:   name   || logName   || `User ${uid.slice(0,6)}`,
           avatar: avatar || logAvatar || null,

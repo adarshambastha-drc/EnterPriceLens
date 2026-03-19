@@ -11,6 +11,7 @@ import Settings     from './components/Settings';
 import Blog         from './components/Blog';
 import Docs         from './components/Docs';
 import FileExplorer from './components/FileExplorer';
+import AdminPage    from './components/AdminPage';
 
 const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
 
@@ -135,24 +136,26 @@ function OnboardingModal({ session, API_BASE_URL, setPineconeKey, setCloudinaryS
   return (
     <div style={{
       position:'fixed', inset:0, zIndex:9999,
-      background:'rgba(0,0,0,0.85)',
+      background:'rgba(0,0,0,0.82)',
+      backdropFilter:'blur(8px)',
       display:'flex', alignItems:'center', justifyContent:'center',
       padding:'20px',
     }}>
       <div style={{
-        background:'var(--color-background-primary)',
-        borderRadius:'20px',
+        background:'var(--surface)',
+        borderRadius:'var(--radius-lg)',
         padding:'40px',
         maxWidth:'520px', width:'100%',
-        border:'1px solid var(--color-border-secondary)',
+        border:'2px solid var(--border-strong)',
+        boxShadow:'0 32px 80px rgba(0,0,0,0.4), 6px 6px 0 var(--shadow-hard)',
       }}>
         {/* Header */}
         <div style={{textAlign:'center', marginBottom:'32px'}}>
           <div style={{fontSize:'48px', marginBottom:'12px'}}>🔑</div>
-          <h2 style={{fontSize:'22px', fontWeight:'500', color:'var(--color-text-primary)', marginBottom:'8px'}}>
+          <h2 style={{fontSize:'22px', fontWeight:'500', color:'var(--ink)', marginBottom:'8px'}}>
             Welcome, {session?.user?.user_metadata?.full_name?.split(' ')[0] || 'there'}!
           </h2>
-          <p style={{fontSize:'14px', color:'var(--color-text-secondary)', lineHeight:'1.6'}}>
+          <p style={{fontSize:'14px', color:'var(--ink-dim)', lineHeight:'1.6'}}>
             To use Enterprise Lens you need your own Pinecone and Cloudinary accounts.
             This takes 2 minutes to set up — free tiers work perfectly.
           </p>
@@ -162,14 +165,16 @@ function OnboardingModal({ session, API_BASE_URL, setPineconeKey, setCloudinaryS
         <div style={{display:'flex', gap:'12px', marginBottom:'28px'}}>
           <a href="https://app.pinecone.io/" target="_blank" rel="noreferrer"
             style={{flex:1, padding:'10px', borderRadius:'10px', textAlign:'center', fontSize:'13px',
-              background:'var(--color-background-tertiary)', color:'var(--color-text-primary)',
-              textDecoration:'none', border:'1px solid var(--color-border-tertiary)'}}>
+              background:'var(--surface-2)', color:'var(--ink)',
+              textDecoration:'none', border:'1.5px solid var(--border)', fontWeight:'600',
+              fontFamily:'var(--font-ui)'}}>
             Get Pinecone Key ↗
           </a>
           <a href="https://cloudinary.com/console" target="_blank" rel="noreferrer"
             style={{flex:1, padding:'10px', borderRadius:'10px', textAlign:'center', fontSize:'13px',
-              background:'var(--color-background-tertiary)', color:'var(--color-text-primary)',
-              textDecoration:'none', border:'1px solid var(--color-border-tertiary)'}}>
+              background:'var(--surface-2)', color:'var(--ink)',
+              textDecoration:'none', border:'1.5px solid var(--border)', fontWeight:'600',
+              fontFamily:'var(--font-ui)'}}>
             Get Cloudinary URL ↗
           </a>
         </div>
@@ -177,7 +182,7 @@ function OnboardingModal({ session, API_BASE_URL, setPineconeKey, setCloudinaryS
         {/* Pinecone input */}
         <div style={{marginBottom:'16px'}}>
           <label style={{display:'block', fontSize:'13px', fontWeight:'500',
-            color:'var(--color-text-secondary)', marginBottom:'6px'}}>
+            color:'var(--ink-dim)', marginBottom:'6px', fontFamily:'var(--font-ui)'}}>
             Pinecone API Key
           </label>
           <div style={{position:'relative'}}>
@@ -187,9 +192,9 @@ function OnboardingModal({ session, API_BASE_URL, setPineconeKey, setCloudinaryS
               value={pine}
               onChange={e => setPine(e.target.value)}
               style={{width:'100%', padding:'10px 44px 10px 14px', borderRadius:'10px',
-                border:'1px solid var(--color-border-secondary)',
-                background:'var(--color-background-secondary)',
-                color:'var(--color-text-primary)', fontSize:'14px', boxSizing:'border-box'}}
+                border:'1.5px solid var(--border)',
+                background:'var(--bg)', color:'var(--ink)',
+                fontSize:'14px', boxSizing:'border-box', fontFamily:'var(--font-mono)'}}
             />
             <button onClick={() => setShowPin(s=>!s)}
               style={{position:'absolute', right:'12px', top:'50%', transform:'translateY(-50%)',
@@ -202,7 +207,7 @@ function OnboardingModal({ session, API_BASE_URL, setPineconeKey, setCloudinaryS
         {/* Cloudinary input */}
         <div style={{marginBottom:'24px'}}>
           <label style={{display:'block', fontSize:'13px', fontWeight:'500',
-            color:'var(--color-text-secondary)', marginBottom:'6px'}}>
+            color:'var(--ink-dim)', marginBottom:'6px', fontFamily:'var(--font-ui)'}}>
             Cloudinary Environment URL
           </label>
           <div style={{position:'relative'}}>
@@ -212,9 +217,9 @@ function OnboardingModal({ session, API_BASE_URL, setPineconeKey, setCloudinaryS
               value={cld}
               onChange={e => setCld(e.target.value)}
               style={{width:'100%', padding:'10px 44px 10px 14px', borderRadius:'10px',
-                border:'1px solid var(--color-border-secondary)',
-                background:'var(--color-background-secondary)',
-                color:'var(--color-text-primary)', fontSize:'14px', boxSizing:'border-box'}}
+                border:'1.5px solid var(--border)',
+                background:'var(--bg)', color:'var(--ink)',
+                fontSize:'14px', boxSizing:'border-box', fontFamily:'var(--font-mono)'}}
             />
             <button onClick={() => setShowCld(s=>!s)}
               style={{position:'absolute', right:'12px', top:'50%', transform:'translateY(-50%)',
@@ -227,9 +232,9 @@ function OnboardingModal({ session, API_BASE_URL, setPineconeKey, setCloudinaryS
         {msg && (
           <div style={{padding:'10px 14px', borderRadius:'8px', marginBottom:'16px',
             fontSize:'13px', background: msg.startsWith('✅')
-              ? 'var(--color-background-success)' : 'var(--color-background-danger)',
-            color: msg.startsWith('✅')
-              ? 'var(--color-text-success)' : 'var(--color-text-danger)'}}>
+              ? 'rgba(40,232,158,0.12)' : 'rgba(255,85,51,0.12)',
+            color: msg.startsWith('✅') ? 'var(--mint)' : 'var(--coral)',
+            border: '1.5px solid', borderColor: msg.startsWith('✅') ? 'rgba(40,232,158,0.3)' : 'rgba(255,85,51,0.3)'}}>
             {msg}
           </div>
         )}
@@ -248,8 +253,8 @@ function OnboardingModal({ session, API_BASE_URL, setPineconeKey, setCloudinaryS
         <button
           onClick={onSignOut}
           style={{width:'100%', marginTop:'12px', padding:'10px', borderRadius:'12px',
-            background:'transparent', color:'var(--color-text-tertiary)', fontSize:'13px',
-            border:'1px solid var(--color-border-tertiary)', cursor:'pointer'}}>
+            background:'transparent', color:'var(--ink-ghost)', fontSize:'0.85rem',
+            border:'1.5px solid var(--border)', cursor:'pointer', fontFamily:'var(--font-ui)'}}>
           Sign out instead
         </button>
       </div>
@@ -266,6 +271,7 @@ function AppInner() {
   const [pineconeKey,      setPineconeKey]      = useState('');
   const [cloudinarySecret, setCloudinarySecret] = useState('');
   const [savedAvatarUrl,   setSavedAvatarUrl]   = useState('');
+  const [isAdmin,          setIsAdmin]          = useState(false);
   const [selectedImageUrl, setSelectedImageUrl] = useState(null);
   const [zoomScale,        setZoomScale]        = useState(1);
   const [showLogin,        setShowLogin]        = useState(false);
@@ -295,9 +301,12 @@ function AppInner() {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       if (session?.user?.id) {
-        supabase.from('user_settings').select('avatar_url')
+        supabase.from('user_settings').select('avatar_url, is_admin')
           .eq('user_id', session.user.id).single()
-          .then(({ data }) => { if (data?.avatar_url) setSavedAvatarUrl(data.avatar_url); });
+          .then(({ data }) => {
+            if (data?.avatar_url) setSavedAvatarUrl(data.avatar_url);
+            setIsAdmin(!!data?.is_admin);
+          });
       }
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
@@ -355,6 +364,7 @@ function AppInner() {
         session={session} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey}
         cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret}
         savedAvatarUrl={savedAvatarUrl} setSavedAvatarUrl={setSavedAvatarUrl}
+        isAdmin={isAdmin}
         categories={categories} activeTab={activeTab}
         selectedImageUrl={selectedImageUrl} setSelectedImageUrl={setSelectedImageUrl}
         zoomScale={zoomScale} setZoomScale={setZoomScale}
@@ -374,27 +384,32 @@ function AppInner() {
 /* ── AppShell — inside GlobalDBProvider, safe to call useGlobalDB ── */
 function AppShell({
   session, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret,
-  savedAvatarUrl, setSavedAvatarUrl,
+  savedAvatarUrl, setSavedAvatarUrl, isAdmin,
   categories, activeTab, selectedImageUrl, setSelectedImageUrl, zoomScale, setZoomScale,
   showLogin, setShowLogin, blogDdOpen, setBlogDdOpen,
   blogHighlightId, setBlogHighlightId, mobileMenuOpen, setMobileMenuOpen,
   toast, isMuted, toggleMute, nav, toggleTheme, isDark,
   BLOG_PREVIEW, showToast, fetchCategories, blogRef, blogCloseRef,
 }) {
-  const { hasPersonalKeys, keysLoaded } = useGlobalDB();
+  const { hasPersonalKeys, keysLoaded, personalPinecone, personalCloudinary } = useGlobalDB();
 
-  // Redirect away from Files if user has no keys
+  // Redirect away from protected tabs if conditions not met
   useEffect(() => {
     if (activeTab === 'explorer' && !hasPersonalKeys) nav('home');
-  }, [hasPersonalKeys]);
+    if (activeTab === 'admin'    && !isAdmin)         nav('home');
+  }, [hasPersonalKeys, isAdmin]);
 
   // Files tab only visible when logged in AND has personal keys
   const showFiles = !!(session && hasPersonalKeys);
 
-  // ONBOARDING GATE:
-  // Logged in + keys not yet loaded → wait (show nothing extra)
-  // Logged in + keys loaded + no keys → block everything, show setup modal
-  // Logged out → normal access to default DB
+  // DB ISOLATION RULES:
+  // - Logged out              → empty string → backend uses DEFAULT (guest mode) ✅
+  // - Logged in + has keys   → personal keys → uses own Pinecone/Cloudinary ✅
+  // - Logged in + no keys    → '__blocked__' → backend rejects, NO default DB access ✅
+  const effectivePinecone   = !session ? '' : (hasPersonalKeys ? personalPinecone   : '__blocked__');
+  const effectiveCloudinary = !session ? '' : (hasPersonalKeys ? personalCloudinary : '__blocked__');
+
+  // Show onboarding modal when: logged in + keys check done + no keys set
   const showOnboarding = !!(session && keysLoaded && !hasPersonalKeys);
 
   return (
@@ -465,6 +480,7 @@ function AppShell({
               <>
                 {showFiles && <button className={`nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 Files</button>}
                 <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
+                {isAdmin && <button className={`nav-link${activeTab==='admin'?' active':''}`} onClick={() => nav('admin')}>🛡️ Admin</button>}
               </>
             )}
             <button className={`nav-link${activeTab==='docs'?' active':''}`} onClick={() => nav('docs')}>📖 Docs</button>
@@ -518,6 +534,7 @@ function AppShell({
                 <>
                   {showFiles && <button className={`mobile-nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 My Files</button>}
                   <button className={`mobile-nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
+                  {isAdmin && <button className={`mobile-nav-link${activeTab==='admin'?' active':''}`} onClick={() => nav('admin')}>🛡️ Admin</button>}
                 </>
               )}
               <div className="mobile-drawer-divider"/>
@@ -538,13 +555,14 @@ function AppShell({
 
         {/* ── PAGES ───────────────────────────────────────────── */}
         <main className="app-main">
-          {activeTab === 'home'     && <Home     onNavigate={nav} session={session} />}
-          {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={session && !hasPersonalKeys ? '__blocked__' : pineconeKey} cloudinarySecret={cloudinarySecret} setSelectedImageUrl={setSelectedImageUrl} session={session} />}
-          {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={session && !hasPersonalKeys ? '__blocked__' : pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} session={session} />}
+          {activeTab === 'home'     && <Home     onNavigate={nav} session={session} savedAvatarUrl={savedAvatarUrl} />}
+          {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={effectivePinecone} cloudinarySecret={effectiveCloudinary} setSelectedImageUrl={setSelectedImageUrl} session={session} />}
+          {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={effectivePinecone} cloudinarySecret={effectiveCloudinary} categories={categories} fetchCategories={() => fetchCategories(effectiveCloudinary)} session={session} />}
           {activeTab === 'blog'     && <Blog     onNavigate={nav} highlightId={blogHighlightId} onHighlightConsumed={() => setBlogHighlightId(null)} />}
           {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
-          {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} />}
+          {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={effectivePinecone} cloudinarySecret={effectiveCloudinary} />}
           {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} onAvatarUpdate={(url) => setSavedAvatarUrl(url)} onAccountDeleted={() => { setSavedAvatarUrl(''); setPineconeKey(''); setCloudinarySecret(''); nav('home'); }} />}
+          {activeTab === 'admin'    && session && isAdmin && <AdminPage session={session} />}
         </main>
 
         {/* ── LIGHTBOX ────────────────────────────────────────── */}
