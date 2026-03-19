@@ -256,6 +256,7 @@ function AppInner() {
   const [categories,       setCategories]       = useState([]);
   const [pineconeKey,      setPineconeKey]      = useState('');
   const [cloudinarySecret, setCloudinarySecret] = useState('');
+  const [savedAvatarUrl,   setSavedAvatarUrl]   = useState('');
   const [selectedImageUrl, setSelectedImageUrl] = useState(null);
   const [zoomScale,        setZoomScale]        = useState(1);
   const [showLogin,        setShowLogin]        = useState(false);
@@ -282,7 +283,14 @@ function AppInner() {
   };
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+      if (session?.user?.id) {
+        supabase.from('user_settings').select('avatar_url')
+          .eq('user_id', session.user.id).single()
+          .then(({ data }) => { if (data?.avatar_url) setSavedAvatarUrl(data.avatar_url); });
+      }
+    });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
       if (event === 'SIGNED_IN' && s) {
@@ -337,6 +345,7 @@ function AppInner() {
       <AppShell
         session={session} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey}
         cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret}
+        savedAvatarUrl={savedAvatarUrl} setSavedAvatarUrl={setSavedAvatarUrl}
         categories={categories} activeTab={activeTab}
         selectedImageUrl={selectedImageUrl} setSelectedImageUrl={setSelectedImageUrl}
         zoomScale={zoomScale} setZoomScale={setZoomScale}
@@ -356,6 +365,7 @@ function AppInner() {
 /* ── AppShell — inside GlobalDBProvider, safe to call useGlobalDB ── */
 function AppShell({
   session, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret,
+  savedAvatarUrl, setSavedAvatarUrl,
   categories, activeTab, selectedImageUrl, setSelectedImageUrl, zoomScale, setZoomScale,
   showLogin, setShowLogin, blogDdOpen, setBlogDdOpen,
   blogHighlightId, setBlogHighlightId, mobileMenuOpen, setMobileMenuOpen,
@@ -445,7 +455,7 @@ function AppShell({
               <div className="nav-user-group">
                 <img
                   className="nav-avatar"
-                  src={session.user.user_metadata?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
+                  src={savedAvatarUrl || session.user.user_metadata?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
                   alt="avatar" onClick={() => nav('settings')} title="Go to Settings"
                   style={{cursor:'pointer'}} onMouseEnter={() => snd.hover()}
                 />
@@ -505,7 +515,7 @@ function AppShell({
           {activeTab === 'blog'     && <Blog     onNavigate={nav} highlightId={blogHighlightId} onHighlightConsumed={() => setBlogHighlightId(null)} />}
           {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
           {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} />}
-          {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} />}
+          {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} onAvatarUpdate={(url) => setSavedAvatarUrl(url)} onAccountDeleted={() => { setSavedAvatarUrl(''); setPineconeKey(''); setCloudinarySecret(''); nav('home'); }} />}
         </main>
 
         {/* ── LIGHTBOX ────────────────────────────────────────── */}

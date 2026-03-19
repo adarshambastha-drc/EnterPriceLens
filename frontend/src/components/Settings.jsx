@@ -324,7 +324,16 @@ function DangerTab({ session, API_BASE_URL, setPineconeKey, setCloudinarySecret,
   const [resetStep,     setResetStep]     = useState(''); // progress feedback
   const [deleteStep,    setDeleteStep]    = useState(''); // progress feedback
 
-  const hasOwnKeys = !!(pineconeKey && cloudinarySecret);
+  const hasOwnKeys = !!(pineconeKey && pineconeKey.trim() && cloudinarySecret && cloudinarySecret.trim());
+
+  // Debug log — remove after confirming fix
+  React.useEffect(() => {
+    console.log('[DangerTab] keys:', {
+      hasPinecone: !!pineconeKey,
+      hasCloudinary: !!cloudinarySecret,
+      hasOwnKeys,
+    });
+  }, [pineconeKey, cloudinarySecret]);
 
   // ── RESET DATABASE ─────────────────────────────────────────────
   // Purpose: wipe ALL Pinecone vectors + ALL Cloudinary images
@@ -504,7 +513,16 @@ function DangerTab({ session, API_BASE_URL, setPineconeKey, setCloudinarySecret,
                 <span className="danger-spinner" /> {resetStep}
               </div>
             )}
-            {resetMsg && <div className={`settings-msg ${resetMsg.startsWith('✅') ? 'settings-msg-ok' : 'settings-msg-err'}`} style={{marginTop:'12px'}}>{resetMsg}</div>}
+            {resetMsg && (
+              <div className={`settings-msg ${resetMsg.startsWith('✅') ? 'settings-msg-ok' : 'settings-msg-err'}`} style={{marginTop:'12px'}}>
+                {resetMsg}
+                {resetMsg.includes('shared demo') && (
+                  <span style={{display:'block',marginTop:'6px',fontSize:'12px',opacity:0.8}}>
+                    Keys loaded — Pinecone: {pineconeKey ? '✅' : '❌ missing'} | Cloudinary: {cloudinarySecret ? '✅' : '❌ missing'}
+                  </span>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <div className="danger-no-keys-note">
