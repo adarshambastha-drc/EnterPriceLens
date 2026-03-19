@@ -223,20 +223,12 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
         toast(`✅ Uploaded ${done} image${done > 1 ? 's' : ''} to "${categoryName}"!`, 'success');
       } else if (done > 0 && skipped.length > 0) {
         beep.upload();
-        toast(
-          `✅ ${done} uploaded · ⚠️ ${skipped.length} skipped (too large)
-${skipped.map(s => `• ${s.name}: ${s.reason}`).join('
-')}`,
-          'warning'
-        );
+        const skipNames = skipped.map(s => s.name + ' (' + s.reason + ')').join(', ');
+        toast(`✅ ${done} uploaded · ⚠️ ${skipped.length} skipped (too large): ${skipNames}`, 'warning');
       } else if (done === 0 && skipped.length > 0) {
         beep.error();
-        toast(
-          `⚠️ All ${skipped.length} file${skipped.length > 1 ? 's' : ''} skipped — all exceeded 10 MB Cloudinary limit.
-${skipped.map(s => `• ${s.name}: ${s.reason}`).join('
-')}`,
-          'error'
-        );
+        const skipNames = skipped.map(s => s.name + ' (' + s.reason + ')').join(', ');
+        toast(`⚠️ All ${skipped.length} file${skipped.length > 1 ? 's' : ''} skipped — exceeded 10 MB limit: ${skipNames}`, 'error');
       }
 
       logEvent('upload.complete', {
