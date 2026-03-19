@@ -14,19 +14,42 @@ function loadGapiScript() {
   });
 }
 
-async function openDrivePickerMulti(accessToken, onFilesPicked) {
+// Download Drive files in batches to avoid overwhelming bandwidth
+async function downloadDriveFilesBatched(files, accessToken, onProgress) {
+  const BATCH_SIZE = 5; // download 5 at a time
+  const results = [];
+  for (let i = 0; i < files.length; i += BATCH_SIZE) {
+    const batch = files.slice(i, i + BATCH_SIZE);
+    const batchFiles = await Promise.all(batch.map(async (f) => {
+      try {
+        const url = `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`;
+        const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+        if (!res.ok) throw new Error(`Failed to download ${f.name}`);
+        const blob = await res.blob();
+        return new File([blob], f.name, { type: blob.type || 'image/jpeg' });
+      } catch {
+        return null; // skip failed file, don't crash whole batch
+      }
+    }));
+    results.push(...batchFiles.filter(Boolean));
+    // Report progress after each batch
+    if (onProgress) onProgress(Math.min(results.length, files.length), files.length);
+    // Small yield between batches to keep UI responsive
+    await new Promise(r => setTimeout(r, 50));
+  }
+  return results;
+}
+
+async function openDrivePickerMulti(accessToken, onFilesPicked, onProgress) {
   await loadGapiScript();
   await new Promise(r => window.gapi.load('picker', r));
 
   const pickerCallback = async (data) => {
     if (data.action !== window.google.picker.Action.PICKED) return;
     const files = data.docs;
-    const fileObjects = await Promise.all(files.map(async (f) => {
-      const url = `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`;
-      const res  = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
-      const blob = await res.blob();
-      return new File([blob], f.name, { type: blob.type || 'image/jpeg' });
-    }));
+    // Report that downloading has started
+    if (onProgress) onProgress(0, files.length);
+    const fileObjects = await downloadDriveFilesBatched(files, accessToken, onProgress);
     onFilesPicked(fileObjects);
   };
 
@@ -60,6 +83,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
   const [isDrag,         setIsDrag]         = useState(false);
   const [showFaceWarn,   setShowFaceWarn]   = useState(false);
   const [driveLoading,   setDriveLoading]   = useState(false);
+  const [driveProgress,  setDriveProgress]  = useState({ done: 0, total: 0 });
   const inputRef = useRef(null);
 
   const { logEvent } = useLogger(session, isPersonalMode, 'upload');
@@ -121,6 +145,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
   const handleDrivePick = async () => {
     if (!session) return;
     setDriveLoading(true);
+    setDriveProgress({ done: 0, total: 0 });
     logEvent('upload.drive_picker_opened');
     try {
       const accessToken = session.provider_token;
@@ -128,14 +153,23 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
         toast('Google Drive access requires re-signing in with Google.', 'error');
         setDriveLoading(false); return;
       }
-      await openDrivePickerMulti(accessToken, (files) => {
-        addFiles(files);
-        setDriveLoading(false);
-      });
+      await openDrivePickerMulti(
+        accessToken,
+        (files) => {
+          addFiles(files);
+          setDriveLoading(false);
+          setDriveProgress({ done: 0, total: 0 });
+          logEvent('upload.drive_files_imported', { count: files.length });
+        },
+        (done, total) => {
+          setDriveProgress({ done, total });
+        }
+      );
     } catch (err) {
       console.error('Drive picker error:', err);
       toast('Could not open Google Drive. Please try again.', 'error');
       setDriveLoading(false);
+      setDriveProgress({ done: 0, total: 0 });
     }
   };
 
@@ -337,7 +371,27 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
                   style={{ marginTop: '4px' }}
                 >
                   {driveLoading ? (
-                    <><span className="upload-spinner" /> Connecting to Drive…</>
+                    <div style={{display:'flex', flexDirection:'column', alignItems:'center', gap:'6px', width:'100%'}}>
+                      <div style={{display:'flex', alignItems:'center', gap:'8px'}}>
+                        <span className="upload-spinner" />
+                        {driveProgress.total > 0
+                          ? `Downloading ${driveProgress.done} / ${driveProgress.total} files…`
+                          : 'Opening Google Drive…'
+                        }
+                      </div>
+                      {driveProgress.total > 0 && (
+                        <div style={{width:'100%', height:'3px', background:'var(--border)', borderRadius:'2px', overflow:'hidden'}}>
+                          <div style={{
+                            height:'100%', borderRadius:'2px',
+                            background:'var(--lime)',
+                            width: driveProgress.total > 0
+                              ? ((driveProgress.done / driveProgress.total) * 100) + '%'
+                              : '0%',
+                            transition:'width 0.3s ease',
+                          }} />
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <>
                       <svg width="16" height="16" viewBox="0 0 87.3 78" style={{ flexShrink: 0 }}>
