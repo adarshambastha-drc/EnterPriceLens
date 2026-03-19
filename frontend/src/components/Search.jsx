@@ -47,8 +47,9 @@ export default function Search({
   const [results,      setResults]      = useState([]);
   const [isSearching,  setIsSearching]  = useState(false);
   const [hasSearched,  setHasSearched]  = useState(false);
-  const [faceGroups,   setFaceGroups]   = useState([]);     // V3 face mode
-  const [searchMode,   setSearchMode]   = useState('object'); // 'face' | 'object'
+  const [faceGroups,        setFaceGroups]        = useState([]);
+  const [searchMode,        setSearchMode]        = useState('object');
+  const [faceDetectWarning, setFaceDetectWarning] = useState(false); // true when face ON but no face found
   const [activeFace,   setActiveFace]   = useState(null);   // selected face group idx
   const [detectFaces,  setDetectFaces]  = useState(false);
   const [isDrag,       setIsDrag]       = useState(false);
@@ -70,7 +71,7 @@ export default function Search({
     const file = e.dataTransfer.files?.[0];
     if (file?.type.startsWith('image/')) {
       setQueryFile(file); setQueryPreview(URL.createObjectURL(file));
-      setHasSearched(false); setResults([]); setFaceGroups([]); setSearchMode('object'); setActiveFace(null);
+      setHasSearched(false); setResults([]); setFaceGroups([]); setSearchMode('object'); setActiveFace(null); setFaceDetectWarning(false);
       logEvent('search.image_dropped', { filename: file.name, size_kb: Math.round(file.size / 1024) });
     } else toast('Please drop an image file.', 'error');
   };
@@ -79,14 +80,14 @@ export default function Search({
     const file = e.target.files?.[0];
     if (file) {
       setQueryFile(file); setQueryPreview(URL.createObjectURL(file));
-      setHasSearched(false); setResults([]); setFaceGroups([]); setSearchMode('object'); setActiveFace(null);
+      setHasSearched(false); setResults([]); setFaceGroups([]); setSearchMode('object'); setActiveFace(null); setFaceDetectWarning(false);
       logEvent('search.image_selected', { filename: file.name, size_kb: Math.round(file.size / 1024) });
     }
   };
 
   const clearQuery = (e) => {
     e.stopPropagation();
-    setQueryFile(null); setQueryPreview(null); setHasSearched(false); setResults([]); setFaceGroups([]); setSearchMode('object'); setActiveFace(null);
+    setQueryFile(null); setQueryPreview(null); setHasSearched(false); setResults([]); setFaceGroups([]); setSearchMode('object'); setActiveFace(null); setFaceDetectWarning(false);
     if (inputRef.current) inputRef.current.value = '';
     logEvent('search.image_cleared');
   };
@@ -114,7 +115,7 @@ export default function Search({
       }
       await openDrivePicker(accessToken, (file) => {
         setQueryFile(file); setQueryPreview(URL.createObjectURL(file));
-        setHasSearched(false); setResults([]); setFaceGroups([]); setSearchMode('object'); setActiveFace(null);
+        setHasSearched(false); setResults([]); setFaceGroups([]); setSearchMode('object'); setActiveFace(null); setFaceDetectWarning(false);
         logEvent('search.drive_image_picked', { filename: file.name });
         setDriveLoading(false);
       });
@@ -163,6 +164,9 @@ export default function Search({
       setResults(all);
       setSearchMode(data.mode || 'object');
       setHasSearched(true);
+      // Warn if user enabled face detection but backend fell back to object mode
+      // This means InsightFace detected 0 faces (quality gate, angle, blur etc.)
+      setFaceDetectWarning(!!(detectFaces && data.mode === 'object'));
       beep.success();
       logEvent('search.complete', {
         filename:               queryFile.name,
@@ -213,7 +217,7 @@ export default function Search({
           <div className="face-warn-modal" onClick={e => e.stopPropagation()}>
             <div className="face-warn-icon">⚠️</div>
             <h3 className="face-warn-title">Enable Facial Recognition?</h3>
-            <p className="face-warn-body">This runs the <strong>Face Recognition Lane</strong> — SCRFD-10GF detection + ArcFace-R100 + AdaFace IR-50 producing <strong>1024-D identity vectors</strong>. On a <strong>CPU-only server</strong> this can be <strong>3–5× slower</strong>.</p>
+            <p className="face-warn-body">This runs a <strong>second AI pipeline</strong> (RetinaFace + GhostFaceNet). On a <strong>low-power machine</strong> this can be <strong>3–10× slower</strong>.</p>
             <p className="face-warn-body" style={{marginTop:'10px'}}>✅ Keep it OFF unless searching for faces.</p>
             <div className="face-warn-actions">
               <button className="face-warn-cancel" onClick={cancelFaceOn}>Keep it Off</button>
@@ -312,6 +316,14 @@ export default function Search({
 
         <main className="page-main">
           {/* ── V3 FACE MODE — grouped by detected face ───────── */}
+          {/* ── Face detection fallback warning ─────────────── */}
+          {faceDetectWarning && hasSearched && (
+            <div className="face-fallback-notice">
+              <span className="face-fallback-icon">⚠️</span>
+              <span>No face detected in query image — showing visual similarity results instead.</span>
+            </div>
+          )}
+
           {hasSearched && searchMode === 'face' && faceGroups.length > 0 ? (
             <div className="results-section">
               <div className="results-head">
