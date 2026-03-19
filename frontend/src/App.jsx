@@ -437,7 +437,12 @@ function AppShell({
           {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
           {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} />}
           {activeTab === 'admin'    && session && <AdminPage session={session} />}
-          {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} onAvatarUpdate={(url) => setSavedAvatarUrl(url)} onAccountDeleted={() => { setSavedAvatarUrl(null); navWithLog('home'); }} />}
+          {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} onAvatarUpdate={(url) => setSavedAvatarUrl(url)} onAccountDeleted={() => {
+                  setSavedAvatarUrl(null);
+                  setPineconeKey('');
+                  setCloudinarySecret('');
+                  navWithLog('home');
+                }} />}
         </main>
 
         {/* ── LIGHTBOX ────────────────────────────────────────── */}

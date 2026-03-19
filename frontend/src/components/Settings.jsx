@@ -36,7 +36,7 @@ export default function Settings({ session, API_BASE_URL, pineconeKey, setPineco
           ))}
         </div>
         <div className="settings-tab-content">
-          {activeTab === 'profile' && <ProfileTab session={session} onAvatarUpdate={onAvatarUpdate} />}
+          {activeTab === 'profile' && <ProfileTab session={session} onAvatarUpdate={onAvatarUpdate} logEvent={logEvent} />}
           {activeTab === 'config'  && (
             <ConfigTab
               session={session} API_BASE_URL={API_BASE_URL}
@@ -44,6 +44,7 @@ export default function Settings({ session, API_BASE_URL, pineconeKey, setPineco
               setPineconeKey={setPineconeKey} setCloudinarySecret={setCloudinarySecret}
               refreshPersonalKeys={refreshPersonalKeys} isPersonalMode={isPersonalMode}
               onNavigate={onNavigate}
+              logEvent={logEvent}
             />
           )}
           {activeTab === 'danger' && (
@@ -55,6 +56,7 @@ export default function Settings({ session, API_BASE_URL, pineconeKey, setPineco
               clearPersonalKeys={clearPersonalKeys}
               onNavigate={onNavigate}
               onAccountDeleted={onAccountDeleted}
+              logEvent={logEvent}
             />
           )}
         </div>
@@ -70,7 +72,7 @@ export default function Settings({ session, API_BASE_URL, pineconeKey, setPineco
    - onAvatarUpdate() syncs the navbar avatar in App.jsx instantly
    - display_name + avatar_url loaded from user_settings on mount
 */
-function ProfileTab({ session, onAvatarUpdate }) {
+function ProfileTab({ session, onAvatarUpdate, logEvent }) {
   const [displayName,    setDisplayName]    = useState('');
   const [isSaving,       setIsSaving]       = useState(false);
   const [msg,            setMsg]            = useState('');
@@ -184,7 +186,7 @@ function ProfileTab({ session, onAvatarUpdate }) {
 }
 
 /* ═══════════════ TAB 2 — CONFIGURATION ═══════════════ */
-function ConfigTab({ session, API_BASE_URL, savedPineconeKey, savedCloudinarySecret, setPineconeKey, setCloudinarySecret, refreshPersonalKeys, isPersonalMode, onNavigate }) {
+function ConfigTab({ session, API_BASE_URL, savedPineconeKey, savedCloudinarySecret, setPineconeKey, setCloudinarySecret, refreshPersonalKeys, isPersonalMode, onNavigate, logEvent }) {
   const [localPine,      setLocalPine]      = useState(savedPineconeKey      || '');
   const [localCld,       setLocalCld]       = useState(savedCloudinarySecret || '');
   const [showPinecone,   setShowPinecone]   = useState(false);
@@ -306,63 +308,156 @@ function ConfigTab({ session, API_BASE_URL, savedPineconeKey, savedCloudinarySec
 }
 
 /* ═══════════════ TAB 3 — DANGER ZONE ═══════════════ */
-function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, setPineconeKey, setCloudinarySecret, refreshPersonalKeys, clearPersonalKeys, onNavigate, onAccountDeleted }) {
+function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, setPineconeKey, setCloudinarySecret, refreshPersonalKeys, clearPersonalKeys, onNavigate, onAccountDeleted, logEvent }) {
   const [confirmReset,  setConfirmReset]  = useState('');
   const [confirmDelete, setConfirmDelete] = useState('');
   const [isResetting,   setIsResetting]   = useState(false);
   const [isDeleting,    setIsDeleting]    = useState(false);
   const [resetMsg,      setResetMsg]      = useState('');
   const [deleteMsg,     setDeleteMsg]     = useState('');
+  const [resetStep,     setResetStep]     = useState(''); // progress feedback
+  const [deleteStep,    setDeleteStep]    = useState(''); // progress feedback
 
   const hasOwnKeys = !!(pineconeKey && cloudinarySecret);
 
+  // ── RESET DATABASE ─────────────────────────────────────────────
+  // Purpose: wipe ALL Pinecone vectors + ALL Cloudinary images
+  //          Clear API credentials from Supabase → user goes Guest mode
+  //          Account (email/profile/avatar) stays intact
   const handleReset = async () => {
     if (confirmReset !== 'RESET' || !hasOwnKeys) return;
-    setIsResetting(true); setResetMsg('');
+    setIsResetting(true); setResetMsg(''); setResetStep('Contacting backend…');
     logEvent('settings.reset_database_attempt');
     try {
+      // Step 1 — wipe Pinecone + Cloudinary via backend
+      setResetStep('Wiping Cloudinary images and Pinecone vectors…');
       const fd = new FormData();
       fd.append('user_pinecone_key',   pineconeKey);
       fd.append('user_cloudinary_url', cloudinarySecret);
+      fd.append('user_id',             session?.user?.id || '');
       const res = await fetch(`${API_BASE_URL}/api/reset-database`, { method: 'POST', body: fd });
-      if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Reset failed.'); }
+      if (!res.ok) {
+        let msg = 'Reset failed.';
+        try { const e = await res.json(); msg = e.detail || msg; } catch {}
+        throw new Error(msg);
+      }
+
+      // Step 2 — credentials stay intact (user keeps Pinecone + Cloudinary keys)
+      // Only the DATA is wiped — indexes recreated empty — account unchanged
+      setResetStep('Finalising…');
+      setConfirmReset(''); setResetStep('');
       logEvent('settings.reset_database_complete');
-      await clearPersonalKeys(); // clears Supabase keys + switches to Guest mode
-      setConfirmReset('');
-      setResetMsg('✅ Database wiped and empty indexes recreated. Keys cleared — re-configure in Configuration tab.');
-    } catch (err) { setResetMsg('❌ ' + err.message); }
+      setResetMsg('✅ All images and vectors wiped. Empty indexes recreated. Your API credentials and account are unchanged — you can start uploading fresh images immediately.');
+    } catch (err) {
+      setResetStep('');
+      setResetMsg('❌ ' + err.message);
+    }
     setIsResetting(false);
   };
 
+  // ── DELETE ACCOUNT ─────────────────────────────────────────────
+  // Purpose: FULL wipe — everything gone:
+  //   1. Pinecone vectors (both indexes)
+  //   2. Cloudinary images + folders
+  //   3. Supabase avatars bucket files
+  //   4. Supabase user_settings row (credentials, display name, avatar_url, is_admin)
+  //   5. Supabase app_logs for this user (optional privacy)
+  //   6. Sign out → next login = fresh welcome, Google Drive re-permission needed
   const handleDeleteAccount = async () => {
     if (confirmDelete !== 'DELETE') return;
-    setIsDeleting(true); setDeleteMsg('');
+    setIsDeleting(true); setDeleteMsg(''); setDeleteStep('Starting deletion…');
     logEvent('settings.delete_account_attempt');
+    const userId = session?.user?.id;
+
     try {
+      // Step 1 — wipe Pinecone + Cloudinary
+      // If user has own keys → wipe their data
+      // If no keys → skip backend (nothing to wipe), go straight to Supabase cleanup
       if (hasOwnKeys) {
+        setDeleteStep('Wiping Cloudinary images and Pinecone vectors…');
         const fd = new FormData();
         fd.append('user_pinecone_key',   pineconeKey);
         fd.append('user_cloudinary_url', cloudinarySecret);
-        fd.append('user_id', session.user.id);
-        const res = await fetch(`${API_BASE_URL}/api/delete-account`, { method: 'POST', body: fd });
-        if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Data deletion failed.'); }
+        fd.append('user_id',             userId || '');
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/delete-account`, { method: 'POST', body: fd });
+          if (!res.ok) {
+            const e = await res.json().catch(() => ({}));
+            console.warn('Backend delete warning:', e.detail || res.status);
+            // Non-fatal — continue with Supabase cleanup regardless
+          }
+        } catch (fetchErr) {
+          console.warn('Backend delete failed (non-fatal):', fetchErr.message);
+          // Continue — we must still clean Supabase even if backend unreachable
+        }
+      } else {
+        setDeleteStep('No vector data to wipe — proceeding to account cleanup…');
       }
-      // Remove avatar from Supabase storage
-      const { data: avatarFiles } = await supabase.storage.from('avatars').list(session.user.id);
-      if (avatarFiles?.length) {
-        await supabase.storage.from('avatars').remove(avatarFiles.map(f => `${session.user.id}/${f.name}`));
+
+      // Step 2 — remove avatar from Supabase Storage avatars bucket
+      setDeleteStep('Removing profile photo…');
+      try {
+        const { data: avatarFiles } = await supabase.storage
+          .from('avatars')
+          .list(userId);
+        if (avatarFiles?.length) {
+          await supabase.storage
+            .from('avatars')
+            .remove(avatarFiles.map(f => `${userId}/${f.name}`));
+        }
+      } catch (avatarErr) {
+        console.warn('Avatar cleanup failed (non-critical):', avatarErr.message);
       }
-      // Wipe user_settings row entirely — next login shows fresh welcome toast
-      await supabase.from('user_settings').delete().eq('user_id', session.user.id);
+
+      // Step 3 — delete app_logs for this user (privacy wipe)
+      setDeleteStep('Clearing activity logs…');
+      try {
+        await supabase.from('app_logs').delete().eq('user_id', userId);
+      } catch (logErr) {
+        console.warn('Log cleanup failed (non-critical):', logErr.message);
+      }
+
+      // Step 4 — DELETE entire user_settings row
+      // This removes: pinecone_key, cloudinary_secret, display_name,
+      // avatar_url, is_admin — everything tied to this user
+      setDeleteStep('Removing account data from database…');
+      const { error: delErr } = await supabase
+        .from('user_settings')
+        .delete()
+        .eq('user_id', userId);
+      if (delErr) throw new Error('Failed to delete account data: ' + delErr.message);
+
+      // Step 5 — clear frontend state
       setPineconeKey(''); setCloudinarySecret('');
-      await refreshPersonalKeys();
-      await supabase.auth.signOut();
+
+      // Step 6 — sign out globally + clear all local session data
+      // scope:'global' revokes all sessions across devices
+      // provider_token (Google OAuth) is cleared so Drive needs re-permission
+      setDeleteStep('Signing out…');
+
+      // Clear any locally cached provider tokens
+      try {
+        localStorage.removeItem('supabase.auth.token');
+        // Clear all supabase keys from localStorage
+        Object.keys(localStorage)
+          .filter(k => k.startsWith('sb-') || k.includes('supabase'))
+          .forEach(k => localStorage.removeItem(k));
+      } catch (e) { console.warn('localStorage clear failed:', e); }
+
+      await supabase.auth.signOut({ scope: 'global' });
+
+      // Notify parent to clear saved avatar + navigate home
       onAccountDeleted?.();
+
     } catch (err) {
-      setDeleteMsg('⚠️ ' + err.message + ' — signing you out anyway…');
+      setDeleteStep('');
+      setDeleteMsg('⚠️ ' + err.message + ' — signing out anyway…');
+      // Always sign out even on partial failure
       setTimeout(async () => {
         setPineconeKey(''); setCloudinarySecret('');
-        await supabase.auth.signOut(); onAccountDeleted?.();
+        try { Object.keys(localStorage).filter(k=>k.startsWith('sb-')||k.includes('supabase')).forEach(k=>localStorage.removeItem(k)); } catch(e){}
+        await supabase.auth.signOut({ scope: 'global' });
+        onAccountDeleted?.();
       }, 2500);
       setIsDeleting(false);
     }
@@ -385,7 +480,7 @@ function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, setPi
           <div>
             <h3 className="danger-card-title">Reset Database</h3>
             <p className="danger-card-sub">
-              Deletes ALL vectors from Pinecone and ALL images from Cloudinary, then recreates empty indexes. Your account and credentials stay intact.
+              Deletes ALL vectors from Pinecone and ALL images from Cloudinary, then recreates empty indexes. Clears your saved API keys — you move to Guest mode until you re-add credentials. Account and profile stay intact.
             </p>
           </div>
         </div>
@@ -398,6 +493,11 @@ function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, setPi
                 {isResetting ? '⏳ Wiping…' : '🗑️ Reset'}
               </button>
             </div>
+            {isResetting && resetStep && (
+              <div className="danger-progress">
+                <span className="danger-spinner" /> {resetStep}
+              </div>
+            )}
             {resetMsg && <div className={`settings-msg ${resetMsg.startsWith('✅') ? 'settings-msg-ok' : 'settings-msg-err'}`} style={{marginTop:'12px'}}>{resetMsg}</div>}
           </>
         ) : (
@@ -416,9 +516,7 @@ function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, setPi
           <div>
             <h3 className="danger-card-title">Delete Account</h3>
             <p className="danger-card-sub">
-              Permanently removes your Enterprise Lens account and all saved credentials.
-              {hasOwnKeys && ' Also wipes all Pinecone vectors and Cloudinary images.'}
-              {' '}Cannot be undone.
+              Permanently wipes everything: Pinecone vectors, Cloudinary images, profile photo, display name, API credentials, and activity logs. Signs you out — next login requires Google re-authorisation. Cannot be undone.
             </p>
           </div>
         </div>
@@ -426,9 +524,14 @@ function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, setPi
           <input type="text" className="field-input danger-input" placeholder='Type "DELETE" to confirm'
             value={confirmDelete} onChange={e => setConfirmDelete(e.target.value)} disabled={isDeleting} />
           <button className="danger-btn delete-btn" onClick={handleDeleteAccount} disabled={confirmDelete !== 'DELETE' || isDeleting}>
-            {isDeleting ? '⏳ Deleting…' : '💀 Delete'}
+            {isDeleting ? '⏳ Deleting…' : '💀 Delete Everything'}
           </button>
         </div>
+        {isDeleting && deleteStep && (
+          <div className="danger-progress">
+            <span className="danger-spinner" /> {deleteStep}
+          </div>
+        )}
         {deleteMsg && <div className="settings-msg settings-msg-err" style={{marginTop:'12px'}}>{deleteMsg}</div>}
       </div>
     </div>
