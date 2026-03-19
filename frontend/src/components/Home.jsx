@@ -61,17 +61,17 @@ function getGreeting() {
 
 /* ─── Data ────────────────────────────────────────────────────── */
 const STEPS_LEFT = [
-  { color:'color-lime',  icon:'🖼️', name:'Input Image',  sub:'jpg · png · webp' },
-  { color:'color-sky',   icon:'☁️',  name:'Cloudinary',   sub:'CDN + Transform'  },
-  { color:'color-coral', icon:'🧠',  name:'Smart Router', sub:'RetinaFace detect' },
+  { color:'color-lime',  icon:'🖼️', name:'Input Image',  sub:'JPG · PNG · WebP' },
+  { color:'color-sky',   icon:'☁️',  name:'Cloudinary',   sub:'CDN · Auto-format' },
+  { color:'color-coral', icon:'🔍',  name:'SCRFD-10GF',   sub:'Face detection · 1280px' },
 ];
 const STEPS_BRANCH = [
-  { color:'color-pink', icon:'👤', name:'Face Lane',   sub:'GhostFaceNet 512-D' },
-  { color:'color-sky',  icon:'🎯', name:'Object Lane', sub:'SigLIP + DINOv2'   },
+  { color:'color-pink', icon:'👤', name:'Face Lane',   sub:'ArcFace-R100 + AdaFace · 1024-D' },
+  { color:'color-sky',  icon:'🎯', name:'Object Lane', sub:'SigLIP + DINOv2 · 1536-D' },
 ];
 const STEPS_RIGHT = [
-  { color:'color-mint',   icon:'🌲', name:'Pinecone', sub:'Vector DB · ANN' },
-  { color:'color-yellow', icon:'✨', name:'Results',   sub:'Top-K matches'   },
+  { color:'color-mint',   icon:'🌲', name:'Pinecone',  sub:'Vector DB · ANN · cosine' },
+  { color:'color-yellow', icon:'✨', name:'Top-K',     sub:'Ranked matches · ms latency' },
 ];
 
 const FEATURED_BLOGS = [
@@ -85,8 +85,8 @@ const FEATURED_BLOGS = [
   {
     id:2, emoji:'🐙', tag:'Deep Dive', tagColor:'#ff5533',
     thumbBg:'linear-gradient(135deg,rgba(255,85,51,0.12),rgba(255,85,51,0.25))',
-    title:'GhostFaceNet vs ArcFace: The 512-D Showdown',
-    excerpt:'We benchmarked both extensively on our dataset. The results surprised us.',
+    title:'ArcFace-R100 vs AdaFace IR-50: Building a 1024-D Fusion Vector',
+    excerpt:'Why we fuse two 512-D face models into one 1024-D vector — and the accuracy gains that made it worth it.',
     date:'Feb 18, 2025', read:'5 min read',
   },
   {
@@ -203,7 +203,7 @@ export default function Home({ onNavigate, session, savedAvatarUrl }) {
         <div className="hero-blob" />
         <div className="hero-top-row">
           <div className="hero-left">
-            <div className="hero-badge reveal-child" style={{'--d':'0ms'}}>🔍 System Overview · v2.0</div>
+            <div className="hero-badge reveal-child" style={{'--d':'0ms'}}>🔍 System Overview · v4.0</div>
             <h1 className="hero-title reveal-child" style={{'--d':'110ms'}}>
               Next-Gen<br /><em>Visual Search</em><br />Engine
             </h1>
@@ -213,7 +213,8 @@ export default function Home({ onNavigate, session, savedAvatarUrl }) {
               precision in reverse image search.
             </p>
             <div className="hero-stats reveal-child" style={{'--d':'330ms'}}>
-              <div className="stat-pill"><span className="stat-num">512-D</span><span className="stat-label">Embeddings</span></div>
+              <div className="stat-pill"><span className="stat-num">1024-D</span><span className="stat-label">Face Vectors</span></div>
+              <div className="stat-pill"><span className="stat-num">1536-D</span><span className="stat-label">Object Vectors</span></div>
               <div className="stat-pill"><span className="stat-num">&lt;10ms</span><span className="stat-label">Query Time</span></div>
               <div className="stat-pill"><span className="stat-num">2 Lanes</span><span className="stat-label">Architecture</span></div>
             </div>
@@ -360,10 +361,10 @@ export default function Home({ onNavigate, session, savedAvatarUrl }) {
               <p>Highly accurate semantic retrieval for <strong>Animals, Scenery, Furniture, and general Objects</strong>. Sub-10ms Pinecone queries across million-scale vector datasets.</p>
             </div>
             <div className="cap-card future-cap reveal-fromright">
-              <span className="cap-tag">🚀 Coming Soon</span>
+              <span className="cap-tag">✅ Live Now</span>
               <div className="cap-icon">🦾</div>
-              <h3>Next Generation</h3>
-              <p>Actively improving <strong>Human Facial Recognition</strong> accuracy and integrating <strong>Llama 3.2 Vision</strong> for natural language query support. Yes, you'll be able to just describe images.</p>
+              <h3>Face Recognition</h3>
+              <p>Production-grade identity search using <strong>SCRFD-10GF + ArcFace-R100 + AdaFace IR-50</strong>. Multi-scale detection at 1280px, 1024-D fused vectors — finds the same person across thousands of images.</p>
             </div>
           </div>
         </div>
@@ -379,9 +380,9 @@ export default function Home({ onNavigate, session, savedAvatarUrl }) {
           <div className="tech-grid">
             {[
               { logos:[<img key="r" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/react/react-original.svg" alt="React" />, <img key="f" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/fastapi/fastapi-original.svg" alt="FastAPI" />], name:'FastAPI & React', desc:'Async Python backend paired with a snappy React SPA frontend.' },
-              { logos:[<img key="p" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/pytorch/pytorch-original.svg" alt="PyTorch" />], name:'PyTorch (CUDA)', desc:'Hardware-accelerated deep learning tensors batched on GPU.' },
-              { logos:[<span key="c" style={{fontSize:'1.8rem'}}>☁️</span>], name:'Cloudinary', desc:'Blazing-fast image CDN, transformations, and storage at scale.' },
-              { logos:[<span key="pc" className="text-logo">🌲 PC</span>], name:'Pinecone', desc:'Managed vector database — billion-scale ANN with zero ops overhead.' },
+              { logos:[<img key="p" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/pytorch/pytorch-original.svg" alt="PyTorch" />], name:'PyTorch + InsightFace', desc:'ArcFace-R100 + AdaFace IR-50 fused 1024-D face vectors. SigLIP + DINOv2 1536-D object vectors.' },
+              { logos:[<span key="c" style={{fontSize:'1.8rem'}}>☁️</span>], name:'Cloudinary', desc:'Blazing-fast image CDN, auto-format transformations, and storage at scale.' },
+              { logos:[<span key="pc" className="text-logo">🌲 PC</span>], name:'Pinecone', desc:'Managed vector DB — separate indexes for face (1024-D) and object (1536-D) vectors.' },
             ].map((c,i) => (
               <div className="tech-card reveal-popcard" style={{'--ci':i}} key={c.name} onMouseEnter={() => snd.hover()}>
                 <div className="tech-logos">{c.logos}</div>

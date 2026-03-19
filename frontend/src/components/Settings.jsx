@@ -273,7 +273,7 @@ function ConfigTab({ session, API_BASE_URL, savedPineconeKey, savedCloudinarySec
             {showPinecone ? '👁️' : '🙈'}
           </button>
         </div>
-        <p className="settings-hint">Two indexes are auto-created: <code className="settings-code">enterprise-faces</code> (512-D) and <code className="settings-code">enterprise-objects</code> (1536-D).</p>
+        <p className="settings-hint">Two indexes are auto-created: <code className="settings-code">enterprise-faces</code> (1024-D · ArcFace+AdaFace) and <code className="settings-code">enterprise-objects</code> (1536-D · SigLIP+DINOv2).</p>
       </div>
       <div className="settings-field">
         <div className="field-label-row">

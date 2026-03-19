@@ -75,7 +75,7 @@ function UploadSection({ onNavigate }) {
 
         <Step num="4" title="Decide on Facial Recognition">
           <p>The <strong>Enable Facial Recognition</strong> toggle is <strong>OFF by default</strong> — keep it that way unless your images contain people you want to search by face.</p>
-          <p style={{marginTop:8}}>Enabling it runs a second AI pipeline (RetinaFace + GhostFaceNet) per image and can slow uploads by 3–8×.</p>
+          <p style={{marginTop:8}}>Enabling it runs the Face Recognition Lane (SCRFD-10GF + ArcFace-R100 + AdaFace IR-50) per image and can slow uploads by 3–5× on CPU.</p>
         </Step>
 
         <Step num="5" title="Hit Upload">
@@ -108,7 +108,7 @@ function SearchSection({ onNavigate }) {
       </div>
       <div className="doc-panel-body">
         <Callout type="info">
-          Enterprise Lens uses a <strong>Two-Lane AI Architecture</strong> — Object Lane (SigLIP + DINOv2) for all images and an optional Face Lane (GhostFaceNet) for people. Every search queries Pinecone's vector index for nearest-neighbour matches.
+          Enterprise Lens uses a <strong>Two-Lane AI Architecture</strong> — Object Lane (SigLIP + DINOv2 · 1536-D) for all images and a Face Lane (SCRFD-10GF + ArcFace-R100 + AdaFace IR-50 · 1024-D) for people. Every search queries Pinecone's vector index for nearest-neighbour matches.
         </Callout>
 
         <h3 className="doc-section-h3">Step-by-step</h3>
@@ -285,7 +285,7 @@ function PineconeSection() {
               <span>Index Name</span><span>Dimensions</span><span>Metric</span>
             </div>
             <div className="doc-index-row">
-              <span><code>enterprise-faces</code></span><span>512</span><span>cosine</span>
+              <span><code>enterprise-faces</code></span><span>1024</span><span>cosine</span>
             </div>
             <div className="doc-index-row">
               <span><code>enterprise-objects</code></span><span>1536</span><span>cosine</span>
@@ -336,7 +336,7 @@ function FacialSection() {
           <div className="doc-lane-card face-lane">
             <div className="doc-lane-icon">👤</div>
             <div className="doc-lane-label">Face Lane</div>
-            <div className="doc-lane-desc">Optional. Uses <strong>RetinaFace + GhostFaceNet</strong> to detect and embed faces by identity. Only useful when images contain people.</div>
+            <div className="doc-lane-desc">Optional. Uses <strong>SCRFD-10GF + ArcFace-R100 + AdaFace IR-50</strong> — detects faces at 1280px, fuses two 512-D embeddings into a 1024-D identity vector.</div>
             <div className="doc-lane-badge optional">Optional (slow)</div>
           </div>
         </div>
@@ -365,7 +365,7 @@ function FacialSection() {
 
         <h3 className="doc-section-h3">Why is it slow?</h3>
         <p className="doc-body-text">
-          The backend is hosted on a <strong>Hugging Face Space (free tier)</strong> — a CPU-only machine. Running RetinaFace face detection + GhostFaceNet 512-D embedding on top of the standard SigLIP + DINOv2 pipeline roughly <strong>triples or quadruples</strong> inference time per image.
+          The backend is hosted on a <strong>Hugging Face Space (free tier)</strong> — a CPU-only machine. Running SCRFD-10GF detection + ArcFace-R100 + AdaFace IR-50 fusion on top of the standard SigLIP + DINOv2 pipeline roughly <strong>triples to quintuples</strong> inference time per image on CPU.
         </p>
         <Callout type="tip">
           Build separate databases — one with face recognition enabled for people photos, one without for everything else. Then use the DB toggle to switch between them during search.

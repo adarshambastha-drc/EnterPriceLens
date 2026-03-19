@@ -215,7 +215,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
             <div className="face-warn-icon">⚠️</div>
             <h3 className="face-warn-title">Enable Facial Recognition?</h3>
             <p className="face-warn-body">
-              Each image goes through a <strong>second AI pipeline</strong> (RetinaFace + GhostFaceNet)
+              Each image goes through the <strong>Face Recognition Lane</strong> (SCRFD-10GF + ArcFace-R100 + AdaFace IR-50)
               alongside standard object embeddings.
             </p>
             <p className="face-warn-body" style={{ marginTop: '10px' }}>
