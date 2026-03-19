@@ -14,43 +14,76 @@ function loadGapiScript() {
   });
 }
 
-// Download Drive files in batches to avoid overwhelming bandwidth
-async function downloadDriveFilesBatched(files, accessToken, onProgress) {
-  const BATCH_SIZE = 5; // download 5 at a time
-  const results = [];
-  for (let i = 0; i < files.length; i += BATCH_SIZE) {
-    const batch = files.slice(i, i + BATCH_SIZE);
-    const batchFiles = await Promise.all(batch.map(async (f) => {
-      try {
-        const url = `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`;
-        const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
-        if (!res.ok) throw new Error(`Failed to download ${f.name}`);
-        const blob = await res.blob();
-        return new File([blob], f.name, { type: blob.type || 'image/jpeg' });
-      } catch {
-        return null; // skip failed file, don't crash whole batch
+// Drive: download one batch of files, size-check each, return valid ones
+// Large files (>10MB) are skipped immediately — never downloaded fully
+async function downloadDriveBatch(driveFiles, accessToken) {
+  const MAX_BYTES = 10 * 1024 * 1024; // 10 MB Cloudinary free limit
+  const valid   = [];
+  const skipped = [];
+  await Promise.all(driveFiles.map(async (f) => {
+    try {
+      const url = `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`;
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (!res.ok) { skipped.push({ name: f.name, reason: 'Download failed' }); return; }
+      const blob = await res.blob();
+      if (blob.size > MAX_BYTES) {
+        skipped.push({ name: f.name, reason: (blob.size / 1024 / 1024).toFixed(1) + ' MB — max 10 MB' });
+        return;
       }
-    }));
-    results.push(...batchFiles.filter(Boolean));
-    // Report progress after each batch
-    if (onProgress) onProgress(Math.min(results.length, files.length), files.length);
-    // Small yield between batches to keep UI responsive
-    await new Promise(r => setTimeout(r, 50));
-  }
-  return results;
+      valid.push(new File([blob], f.name, { type: blob.type || 'image/jpeg' }));
+    } catch {
+      skipped.push({ name: f.name, reason: 'Download failed' });
+    }
+  }));
+  return { valid, skipped };
 }
 
-async function openDrivePickerMulti(accessToken, onFilesPicked, onProgress) {
+async function openDrivePickerMulti(accessToken, onBatchReady, onProgress) {
   await loadGapiScript();
   await new Promise(r => window.gapi.load('picker', r));
 
   const pickerCallback = async (data) => {
     if (data.action !== window.google.picker.Action.PICKED) return;
-    const files = data.docs;
-    // Report that downloading has started
-    if (onProgress) onProgress(0, files.length);
-    const fileObjects = await downloadDriveFilesBatched(files, accessToken, onProgress);
-    onFilesPicked(fileObjects);
+    const allFiles = data.docs;
+    const BATCH    = 5;
+    const total    = allFiles.length;
+    if (onProgress) onProgress({ downloaded: 0, total });
+
+    // ── Shared queue between downloader and uploader ──────────
+    const queue     = [];   // batches of valid files waiting to upload
+    let   dlDone    = false; // signals downloader finished
+
+    // ── PRODUCER: download batches, push into queue ───────────
+    const downloader = async () => {
+      let downloaded = 0;
+      for (let i = 0; i < total; i += BATCH) {
+        const chunk = allFiles.slice(i, i + BATCH);
+        const { valid, skipped } = await downloadDriveBatch(chunk, accessToken);
+        downloaded += chunk.length;
+        if (onProgress) onProgress({ downloaded, total });
+        if (valid.length > 0 || skipped.length > 0) {
+          queue.push({ valid, skipped }); // push to queue for uploader
+        }
+        await new Promise(r => setTimeout(r, 10)); // yield to uploader
+      }
+      dlDone = true; // signal: no more batches coming
+    };
+
+    // ── CONSUMER: upload batches as they arrive in queue ──────
+    const uploader = async () => {
+      while (!dlDone || queue.length > 0) {
+        if (queue.length > 0) {
+          const { valid, skipped } = queue.shift();
+          await onBatchReady(valid, skipped); // upload this batch
+        } else {
+          // Queue empty but downloader still running — wait briefly
+          await new Promise(r => setTimeout(r, 20));
+        }
+      }
+    };
+
+    // ── Run both in parallel ───────────────────────────────────
+    await Promise.all([downloader(), uploader()]);
   };
 
   await new Promise((resolve) => {
@@ -143,28 +176,88 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
   const cancelFaceOn  = () => { setDetectFaces(false); setShowFaceWarn(false); logEvent('upload.face_recognition_toggled', { enabled: false }); };
 
   const handleDrivePick = async () => {
-    if (!session) return;
+    if (!session || !categoryName.trim()) {
+      if (!categoryName.trim()) toast('Enter a collection name first, then import from Drive.', 'error');
+      return;
+    }
     setDriveLoading(true);
     setDriveProgress({ done: 0, total: 0 });
     logEvent('upload.drive_picker_opened');
+
+    const accessToken = session.provider_token;
+    if (!accessToken) {
+      toast('Google Drive access requires re-signing in with Google.', 'error');
+      setDriveLoading(false); return;
+    }
+
+    // Counters across all batches
+    let totalUploaded = 0;
+    let totalSkipped  = [];
+
     try {
-      const accessToken = session.provider_token;
-      if (!accessToken) {
-        toast('Google Drive access requires re-signing in with Google.', 'error');
-        setDriveLoading(false); return;
-      }
       await openDrivePickerMulti(
         accessToken,
-        (files) => {
-          addFiles(files);
-          setDriveLoading(false);
-          setDriveProgress({ done: 0, total: 0 });
-          logEvent('upload.drive_files_imported', { count: files.length });
+        // onBatchReady — called immediately after each batch of 5 is downloaded
+        async (validFiles, skippedFiles) => {
+          if (skippedFiles?.length) totalSkipped.push(...skippedFiles);
+
+          // Upload this batch immediately
+          for (const file of validFiles) {
+            try {
+              const fd = new FormData();
+              fd.append('files',               file);
+              fd.append('folder_name',         categoryName);
+              fd.append('detect_faces',        detectFaces);
+              fd.append('user_pinecone_key',   pineconeKey    || '');
+              fd.append('user_cloudinary_url', cloudinarySecret || '');
+              fd.append('user_id',             session?.user?.id || '');
+              const res = await fetch(`${API_BASE_URL}/api/upload`, { method: 'POST', body: fd });
+              if (res.ok) {
+                totalUploaded++;
+              } else {
+                let errMsg = 'Upload failed';
+                try { const e = await res.json(); errMsg = e.detail || errMsg; } catch {}
+                totalSkipped.push({ name: file.name, reason: errMsg });
+              }
+            } catch (err) {
+              totalSkipped.push({ name: file.name, reason: err.message });
+            }
+          }
+
+          // Register folder in Supabase after first successful upload
+          if (totalUploaded === validFiles.length && session) {
+            await supabase.from('user_folders').upsert(
+              { user_id: session.user.id, folder_name: categoryName },
+              { onConflict: 'user_id,folder_name' }
+            ).catch(() => {});
+          }
         },
-        (done, total) => {
-          setDriveProgress({ done, total });
+        // onProgress — update UI
+        ({ downloaded, total, skipped }) => {
+          setDriveProgress({ done: downloaded, total });
         }
       );
+
+      // All batches done — show final summary
+      setDriveLoading(false);
+      setDriveProgress({ done: 0, total: 0 });
+
+      if (totalUploaded > 0) {
+        beep.upload();
+        fetchCategories();
+        if (totalSkipped.length === 0) {
+          toast('✅ ' + totalUploaded + ' image' + (totalUploaded > 1 ? 's' : '') + ' imported and uploaded to "' + categoryName + '"!', 'success');
+        } else {
+          const skipNames = totalSkipped.map(s => s.name + ' (' + s.reason + ')').join(', ');
+          toast('✅ ' + totalUploaded + ' uploaded · ⚠️ ' + totalSkipped.length + ' skipped: ' + skipNames, 'warning');
+        }
+        logEvent('upload.drive_complete', { uploaded: totalUploaded, skipped: totalSkipped.length });
+      } else if (totalSkipped.length > 0) {
+        beep.error();
+        const skipNames = totalSkipped.map(s => s.name + ' (' + s.reason + ')').join(', ');
+        toast('⚠️ All files skipped: ' + skipNames, 'error');
+      }
+
     } catch (err) {
       console.error('Drive picker error:', err);
       toast('Could not open Google Drive. Please try again.', 'error');
