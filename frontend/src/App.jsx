@@ -2,8 +2,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
 import { supabase } from './supabaseClient';
-import AdminPage from './components/AdminPage';
-import { logPageVisit } from './hooks/useLogger';
 import { GlobalDBProvider, useGlobalDB } from './context/GlobalDBContext';
 
 import Home         from './components/Home';
@@ -14,7 +12,7 @@ import Blog         from './components/Blog';
 import Docs         from './components/Docs';
 import FileExplorer from './components/FileExplorer';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://adarshdrc-visual-search-api.hf.space";
+const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
 
 /* ── Sound engine ────────────────────────────────────────────── */
 let _sndMuted = false;
@@ -50,48 +48,6 @@ const snd = (() => {
 })();
 
 /* ── Navbar DB Toggle ────────────────────────────────────────── */
-function NavDBToggle({ onNavigateSettings }) {
-  const { isPersonalMode, hasPersonalKeys, toggleMode } = useGlobalDB();
-  const [showTip, setShowTip] = useState(false);
-
-  const handleClick = () => {
-    if (!hasPersonalKeys) {
-      setShowTip(true);
-      setTimeout(() => setShowTip(false), 3500);
-      return;
-    }
-    snd.toggle();
-    const next = !isPersonalMode;
-    toggleMode(next);
-    logPageVisit('mode_toggle', undefined, next, { from: isPersonalMode ? 'personal' : 'guest', to: next ? 'personal' : 'guest' });
-  };
-
-  return (
-    <div className="nav-db-wrap">
-      <button
-        className={`nav-db-toggle${isPersonalMode ? ' personal' : ' guest'}${!hasPersonalKeys ? ' locked' : ''}`}
-        onClick={handleClick}
-        title={!hasPersonalKeys ? 'Save API keys in Settings first' : isPersonalMode ? 'Switch to Guest DB' : 'Switch to Personal DB'}
-      >
-        <span className="nav-db-icon">🗄️</span>
-        <span className="nav-db-track">
-          <span className="nav-db-thumb" />
-        </span>
-        <span className="nav-db-label">{isPersonalMode ? 'Personal' : 'Guest'}</span>
-        {!hasPersonalKeys && <span className="nav-db-lock">🔒</span>}
-      </button>
-      {showTip && (
-        <div className="nav-db-tooltip">
-          Save your API keys in{' '}
-          <button className="nav-db-tip-link" onClick={() => { setShowTip(false); onNavigateSettings(); }}>
-            Settings →
-          </button>
-          {' '}first!
-        </div>
-      )}
-    </div>
-  );
-}
 
 /* ── Login Modal ─────────────────────────────────────────────── */
 function LoginModal({ onClose }) {
@@ -100,7 +56,7 @@ function LoginModal({ onClose }) {
     snd.click(); setLoading(true);
     await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { scopes: 'https://www.googleapis.com/auth/drive.readonly', redirectTo: window.location.origin }
+      options: { scopes: 'https://www.googleapis.com/auth/drive.readonly' }
     });
     setLoading(false);
   };
@@ -135,6 +91,163 @@ function LoginModal({ onClose }) {
   );
 }
 
+
+// ── OnboardingModal — shown once after login if no keys configured ─
+function OnboardingModal({ session, API_BASE_URL, setPineconeKey, setCloudinarySecret }) {
+  const { refreshPersonalKeys } = useGlobalDB();
+  const [pine,    setPine]    = useState('');
+  const [cld,     setCld]     = useState('');
+  const [saving,  setSaving]  = useState(false);
+  const [msg,     setMsg]     = useState('');
+  const [showPin, setShowPin] = useState(false);
+  const [showCld, setShowCld] = useState(false);
+
+  const handleSave = async () => {
+    if (!pine.trim() || !cld.trim()) { setMsg('❌ Both fields are required.'); return; }
+    if (!cld.startsWith('cloudinary://')) { setMsg('❌ Cloudinary URL must start with cloudinary://'); return; }
+    setSaving(true); setMsg('');
+    try {
+      const fd = new FormData();
+      fd.append('pinecone_key',   pine.trim());
+      fd.append('cloudinary_url', cld.trim());
+      fd.append('user_id',        session?.user?.id || '');
+      const res = await fetch(`${API_BASE_URL}/api/verify-keys`, { method: 'POST', body: fd });
+      if (!res.ok) {
+        const e = await res.json();
+        throw new Error(e.detail || 'Verification failed.');
+      }
+      const { error } = await supabase.from('user_settings').upsert({
+        user_id:           session.user.id,
+        pinecone_key:      pine.trim(),
+        cloudinary_secret: cld.trim(),
+        updated_at:        new Date(),
+      });
+      if (error) throw error;
+      setPineconeKey(pine.trim());
+      setCloudinarySecret(cld.trim());
+      await refreshPersonalKeys();
+    } catch (err) {
+      setMsg('❌ ' + err.message);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{
+      position:'fixed', inset:0, zIndex:9999,
+      background:'rgba(0,0,0,0.85)',
+      display:'flex', alignItems:'center', justifyContent:'center',
+      padding:'20px',
+    }}>
+      <div style={{
+        background:'var(--color-background-primary)',
+        borderRadius:'20px',
+        padding:'40px',
+        maxWidth:'520px', width:'100%',
+        border:'1px solid var(--color-border-secondary)',
+      }}>
+        {/* Header */}
+        <div style={{textAlign:'center', marginBottom:'32px'}}>
+          <div style={{fontSize:'48px', marginBottom:'12px'}}>🔑</div>
+          <h2 style={{fontSize:'22px', fontWeight:'500', color:'var(--color-text-primary)', marginBottom:'8px'}}>
+            Welcome, {session?.user?.user_metadata?.full_name?.split(' ')[0] || 'there'}!
+          </h2>
+          <p style={{fontSize:'14px', color:'var(--color-text-secondary)', lineHeight:'1.6'}}>
+            To use Enterprise Lens you need your own Pinecone and Cloudinary accounts.
+            This takes 2 minutes to set up — free tiers work perfectly.
+          </p>
+        </div>
+
+        {/* Links */}
+        <div style={{display:'flex', gap:'12px', marginBottom:'28px'}}>
+          <a href="https://app.pinecone.io/" target="_blank" rel="noreferrer"
+            style={{flex:1, padding:'10px', borderRadius:'10px', textAlign:'center', fontSize:'13px',
+              background:'var(--color-background-tertiary)', color:'var(--color-text-primary)',
+              textDecoration:'none', border:'1px solid var(--color-border-tertiary)'}}>
+            Get Pinecone Key ↗
+          </a>
+          <a href="https://cloudinary.com/console" target="_blank" rel="noreferrer"
+            style={{flex:1, padding:'10px', borderRadius:'10px', textAlign:'center', fontSize:'13px',
+              background:'var(--color-background-tertiary)', color:'var(--color-text-primary)',
+              textDecoration:'none', border:'1px solid var(--color-border-tertiary)'}}>
+            Get Cloudinary URL ↗
+          </a>
+        </div>
+
+        {/* Pinecone input */}
+        <div style={{marginBottom:'16px'}}>
+          <label style={{display:'block', fontSize:'13px', fontWeight:'500',
+            color:'var(--color-text-secondary)', marginBottom:'6px'}}>
+            Pinecone API Key
+          </label>
+          <div style={{position:'relative'}}>
+            <input
+              type={showPin ? 'text' : 'password'}
+              placeholder="pc-xxxxxxxx..."
+              value={pine}
+              onChange={e => setPine(e.target.value)}
+              style={{width:'100%', padding:'10px 44px 10px 14px', borderRadius:'10px',
+                border:'1px solid var(--color-border-secondary)',
+                background:'var(--color-background-secondary)',
+                color:'var(--color-text-primary)', fontSize:'14px', boxSizing:'border-box'}}
+            />
+            <button onClick={() => setShowPin(s=>!s)}
+              style={{position:'absolute', right:'12px', top:'50%', transform:'translateY(-50%)',
+                background:'none', border:'none', cursor:'pointer', fontSize:'16px'}}>
+              {showPin ? '👁️' : '🙈'}
+            </button>
+          </div>
+        </div>
+
+        {/* Cloudinary input */}
+        <div style={{marginBottom:'24px'}}>
+          <label style={{display:'block', fontSize:'13px', fontWeight:'500',
+            color:'var(--color-text-secondary)', marginBottom:'6px'}}>
+            Cloudinary Environment URL
+          </label>
+          <div style={{position:'relative'}}>
+            <input
+              type={showCld ? 'text' : 'password'}
+              placeholder="cloudinary://key:secret@cloudname"
+              value={cld}
+              onChange={e => setCld(e.target.value)}
+              style={{width:'100%', padding:'10px 44px 10px 14px', borderRadius:'10px',
+                border:'1px solid var(--color-border-secondary)',
+                background:'var(--color-background-secondary)',
+                color:'var(--color-text-primary)', fontSize:'14px', boxSizing:'border-box'}}
+            />
+            <button onClick={() => setShowCld(s=>!s)}
+              style={{position:'absolute', right:'12px', top:'50%', transform:'translateY(-50%)',
+                background:'none', border:'none', cursor:'pointer', fontSize:'16px'}}>
+              {showCld ? '👁️' : '🙈'}
+            </button>
+          </div>
+        </div>
+
+        {msg && (
+          <div style={{padding:'10px 14px', borderRadius:'8px', marginBottom:'16px',
+            fontSize:'13px', background: msg.startsWith('✅')
+              ? 'var(--color-background-success)' : 'var(--color-background-danger)',
+            color: msg.startsWith('✅')
+              ? 'var(--color-text-success)' : 'var(--color-text-danger)'}}>
+            {msg}
+          </div>
+        )}
+
+        <button
+          onClick={handleSave}
+          disabled={saving || !pine.trim() || !cld.trim()}
+          style={{width:'100%', padding:'14px', borderRadius:'12px',
+            background: (saving || !pine.trim() || !cld.trim()) ? 'var(--color-border-secondary)' : '#c9f63c',
+            color: '#18110a', fontWeight:'500', fontSize:'15px',
+            border:'none', cursor: saving ? 'wait' : 'pointer', transition:'all .2s'}}>
+          {saving ? '⏳ Verifying & Setting Up…' : '🚀 Setup My Account'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /* ── Main App Inner (needs GlobalDBProvider above) ───────────── */
 function AppInner() {
   const [session,          setSession]          = useState(null);
@@ -151,11 +264,9 @@ function AppInner() {
   const [mobileMenuOpen,   setMobileMenuOpen]   = useState(false);
   const [toast,            setToast]            = useState(null);
   const [isMuted,          setIsMuted]          = useState(false);
-  const [savedAvatarUrl,   setSavedAvatarUrl]   = useState(null);
   const blogRef      = useRef(null);
   const blogCloseRef = useRef(null);
   const toastTimer   = useRef(null);
-  const hasWelcomed  = useRef(false);
 
   const toggleMute = () => {
     const next = !isMuted;
@@ -175,35 +286,14 @@ function AppInner() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
       if (event === 'SIGNED_IN' && s) {
-        if (window.location.hash.includes('access_token')) {
-          window.history.replaceState(null, '', window.location.pathname);
-        }
-        if (hasWelcomed.current) return;
-        hasWelcomed.current = true;
         const name = s.user.user_metadata?.full_name?.split(' ')[0] || s.user.email?.split('@')[0] || 'there';
         snd.login();
-        supabase.from('user_settings').select('pinecone_key').eq('user_id', s.user.id).single()
-          .then(({ data }) => {
-            const isReturning = !!(data?.pinecone_key);
-            showToast(
-              isReturning ? `👋 Welcome back, ${name}!` : `🎉 Welcome to Enterprise Lens, ${name}!`,
-              isReturning ? 'welcome' : 'fresh'
-            );
-          });
+        showToast(`👋 Welcome back, ${name}!`, 'welcome');
       }
-      if (event === 'SIGNED_OUT') {
-        setPineconeKey(''); setCloudinarySecret(''); setSavedAvatarUrl(null);
-        hasWelcomed.current = false;
-      }
+      if (event === 'SIGNED_OUT') { setPineconeKey(''); setCloudinarySecret(''); }
     });
     return () => subscription.unsubscribe();
   }, []);
-
-  useEffect(() => {
-    if (!session?.user?.id) { setSavedAvatarUrl(null); return; }
-    supabase.from('user_settings').select('avatar_url').eq('user_id', session.user.id).single()
-      .then(({ data }) => { if (data?.avatar_url) setSavedAvatarUrl(data.avatar_url); });
-  }, [session?.user?.id]);
 
   const fetchCategories = async (cldUrl) => {
     const url = (cldUrl !== undefined ? cldUrl : cloudinarySecret) || '';
@@ -227,7 +317,7 @@ function AppInner() {
   const nav = (tab, blogId) => {
     snd.click(); setActiveTab(tab); setBlogDdOpen(false); setMobileMenuOpen(false);
     if (blogId !== undefined) setBlogHighlightId(blogId);
-  };
+  };;
   const toggleTheme = () => { snd.toggle(); setTheme(t => t==='dark'?'light':'dark'); };
   const isDark = theme === 'dark';
 
@@ -241,8 +331,6 @@ function AppInner() {
   return (
     <GlobalDBProvider
       session={session}
-      pineconeKey={pineconeKey}
-      cloudinarySecret={cloudinarySecret}
       setPineconeKey={setPineconeKey}
       setCloudinarySecret={setCloudinarySecret}
     >
@@ -260,7 +348,6 @@ function AppInner() {
         nav={nav} toggleTheme={toggleTheme} isDark={isDark}
         BLOG_PREVIEW={BLOG_PREVIEW} showToast={showToast} fetchCategories={fetchCategories}
         blogRef={blogRef} blogCloseRef={blogCloseRef}
-        savedAvatarUrl={savedAvatarUrl} setSavedAvatarUrl={setSavedAvatarUrl}
       />
     </GlobalDBProvider>
   );
@@ -274,38 +361,22 @@ function AppShell({
   blogHighlightId, setBlogHighlightId, mobileMenuOpen, setMobileMenuOpen,
   toast, isMuted, toggleMute, nav, toggleTheme, isDark,
   BLOG_PREVIEW, showToast, fetchCategories, blogRef, blogCloseRef,
-  savedAvatarUrl, setSavedAvatarUrl,
 }) {
-  const { isPersonalMode } = useGlobalDB();
-  const [isAdmin, setIsAdmin] = useState(false);
+  const { hasPersonalKeys, keysLoaded } = useGlobalDB();
 
-  // Check admin status from Supabase
+  // Redirect away from Files if user has no keys
   useEffect(() => {
-    if (!session?.user?.id) return;
-    supabase.from('user_settings').select('is_admin')
-      .eq('user_id', session.user.id).single()
-      .then(({ data }) => setIsAdmin(!!data?.is_admin));
-  }, [session]);
-
-  // Wrap nav to include logging with isPersonalMode in scope
-  const navWithLog = (tab, blogId) => {
-    nav(tab, blogId);
-    logPageVisit(tab, session?.user?.id, isPersonalMode, { source: 'nav' });
-  };
-
-  // Redirect away from Files if user switches to guest mode
-  useEffect(() => {
-    if (activeTab === 'explorer' && !isPersonalMode) navWithLog('home');
-  }, [isPersonalMode]);
+    if (activeTab === 'explorer' && !hasPersonalKeys) nav('home');
+  }, [hasPersonalKeys]);
 
   // Files tab only visible when logged in AND in personal mode
-  const showFiles = !!(session && isPersonalMode);
+  const showFiles = !!(session && hasPersonalKeys);
 
   return (
       <div className="app-root">
         {/* ── NAVBAR ──────────────────────────────────────────── */}
         <header className="app-navbar">
-          <button className="nav-logo-btn" onClick={() => navWithLog('home')}>
+          <button className="nav-logo-btn" onClick={() => nav('home')}>
             <span className="nav-logo-mark">🔍</span>
             <span className="nav-logo-word">Enterprise<em>Lens</em></span>
             {session && <span className="nav-pro-badge">PRO</span>}
@@ -317,7 +388,7 @@ function AppShell({
               {tab:'search', label:'🔍 Search'},
               {tab:'upload', label:'☁️ Upload'},
             ].map(({tab,label}) => (
-              <button key={tab} className={`nav-link${activeTab===tab?' active':''}`} onClick={() => navWithLog(tab)}>{label}</button>
+              <button key={tab} className={`nav-link${activeTab===tab?' active':''}`} onClick={() => nav(tab)}>{label}</button>
             ))}
             <div
               className={`nav-dd-wrap${blogDdOpen?' open':''}`}
@@ -325,7 +396,7 @@ function AppShell({
               onMouseEnter={() => { clearTimeout(blogCloseRef.current); setBlogDdOpen(true); }}
               onMouseLeave={() => { blogCloseRef.current = setTimeout(() => setBlogDdOpen(false), 220); }}
             >
-              <button className={`nav-link${activeTab==='blog'?' active':''}`} onClick={() => navWithLog('blog')}>
+              <button className={`nav-link${activeTab==='blog'?' active':''}`} onClick={() => nav('blog')}>
                 📝 Blog <span className="nav-chevron">▾</span>
               </button>
               <div
@@ -335,11 +406,11 @@ function AppShell({
               >
                 <div className="nav-dd-head">
                   <span className="nav-dd-label">// recent posts</span>
-                  <button className="nav-dd-see-all" onClick={() => navWithLog('blog')}>All posts →</button>
+                  <button className="nav-dd-see-all" onClick={() => nav('blog')}>All posts →</button>
                 </div>
                 <div className="nav-dd-list">
                   {BLOG_PREVIEW.map((p,i) => (
-                    <button key={i} className="nav-dd-item" onClick={() => { navWithLog('blog', p.id); }}>
+                    <button key={i} className="nav-dd-item" onClick={() => { nav('blog', p.id); }}>
                       <span className="nav-dd-emoji">{p.emoji}</span>
                       <div className="nav-dd-body">
                         <span className="nav-dd-tag">{p.tag}</span>
@@ -353,12 +424,11 @@ function AppShell({
             </div>
             {session && (
               <>
-                {showFiles && <button className={`nav-link${activeTab==='explorer'?' active':''}`} onClick={() => navWithLog('explorer')}>📂 Files</button>}
-                {session && isAdmin && <button className={`nav-link${activeTab==='admin'?' active':''}`} onClick={() => navWithLog('admin')}>🛡️ Admin</button>}
-                <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => navWithLog('settings')}>⚙️ Settings</button>
+                {showFiles && <button className={`nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 Files</button>}
+                <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
               </>
             )}
-            <button className={`nav-link${activeTab==='docs'?' active':''}`} onClick={() => navWithLog('docs')}>📖 Docs</button>
+            <button className={`nav-link${activeTab==='docs'?' active':''}`} onClick={() => nav('docs')}>📖 Docs</button>
           </nav>
 
           <button
@@ -368,16 +438,15 @@ function AppShell({
           ><span/><span/><span/></button>
 
           <div className="nav-right">
-            {session && <NavDBToggle onNavigateSettings={() => navWithLog('settings')} />}
-            <button className="nav-theme-btn" onClick={toggleTheme} title={isDark?'Light mode':'Dark mode'}>
+                        <button className="nav-theme-btn" onClick={toggleTheme} title={isDark?'Light mode':'Dark mode'}>
               {isDark ? '☀️' : '🌙'}
             </button>
             {session ? (
               <div className="nav-user-group">
                 <img
                   className="nav-avatar"
-                  src={savedAvatarUrl || session.user.user_metadata?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
-                  alt="avatar" onClick={() => navWithLog('settings')} title="Go to Settings"
+                  src={session.user.user_metadata?.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(session.user.email)}&background=c9f63c&color=18110a&bold=true&size=64`}
+                  alt="avatar" onClick={() => nav('settings')} title="Go to Settings"
                   style={{cursor:'pointer'}} onMouseEnter={() => snd.hover()}
                 />
                 <button className="nav-signout-btn" onClick={() => {
@@ -404,12 +473,12 @@ function AppShell({
                 {tab:'home',label:'🏠 Home'},{tab:'search',label:'🔍 Search'},
                 {tab:'upload',label:'☁️ Upload'},{tab:'blog',label:'📝 Blog'},{tab:'docs',label:'📖 Docs'},
               ].map(({tab,label}) => (
-                <button key={tab} className={`mobile-nav-link${activeTab===tab?' active':''}`} onClick={() => navWithLog(tab)}>{label}</button>
+                <button key={tab} className={`mobile-nav-link${activeTab===tab?' active':''}`} onClick={() => nav(tab)}>{label}</button>
               ))}
               {session && (
                 <>
-                  {showFiles && <button className={`mobile-nav-link${activeTab==='explorer'?' active':''}`} onClick={() => navWithLog('explorer')}>📂 My Files</button>}
-                  <button className={`mobile-nav-link${activeTab==='settings'?' active':''}`} onClick={() => navWithLog('settings')}>⚙️ Settings</button>
+                  {showFiles && <button className={`mobile-nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 My Files</button>}
+                  <button className={`mobile-nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
                 </>
               )}
               <div className="mobile-drawer-divider"/>
@@ -430,19 +499,13 @@ function AppShell({
 
         {/* ── PAGES ───────────────────────────────────────────── */}
         <main className="app-main">
-          {activeTab === 'home'     && <Home     onNavigate={nav} session={session} isMuted={isMuted} savedAvatarUrl={savedAvatarUrl} />}
-          {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} isPersonalMode={isPersonalMode} showToast={showToast} snd={snd} setSelectedImageUrl={setSelectedImageUrl} session={session} />}
-          {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} session={session} isPersonalMode={isPersonalMode} showToast={showToast} snd={snd} />}
+          {activeTab === 'home'     && <Home     onNavigate={nav} session={session} />}
+          {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} setSelectedImageUrl={setSelectedImageUrl} session={session} />}
+          {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} session={session} />}
           {activeTab === 'blog'     && <Blog     onNavigate={nav} highlightId={blogHighlightId} onHighlightConsumed={() => setBlogHighlightId(null)} />}
           {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
           {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} />}
-          {activeTab === 'admin'    && session && <AdminPage session={session} />}
-          {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} onAvatarUpdate={(url) => setSavedAvatarUrl(url)} onAccountDeleted={() => {
-                  setSavedAvatarUrl(null);
-                  setPineconeKey('');
-                  setCloudinarySecret('');
-                  navWithLog('home');
-                }} />}
+          {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} />}
         </main>
 
         {/* ── LIGHTBOX ────────────────────────────────────────── */}
@@ -458,7 +521,7 @@ function AppShell({
 
         {showLogin && <LoginModal onClose={() => setShowLogin(false)} />}
 
-        <div className={`app-toast${toast ? ' visible' : ''}${toast?.type === 'bye' ? ' bye' : (toast?.type === 'welcome' || toast?.type === 'fresh') ? ' welcome' : ''}`}>
+        <div className={`app-toast${toast ? ' visible' : ''}${toast?.type === 'bye' ? ' bye' : toast?.type === 'welcome' ? ' welcome' : ''}`}>
           {toast?.msg}
         </div>
 

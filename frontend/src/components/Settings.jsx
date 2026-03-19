@@ -7,7 +7,7 @@ import { useLogger, logPageVisit } from '../hooks/useLogger';
 
 export default function Settings({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret, onNavigate, onAvatarUpdate, onAccountDeleted }) {
   const [activeTab, setActiveTab] = useState('profile');
-  const { isPersonalMode, refreshPersonalKeys, clearPersonalKeys } = useGlobalDB();
+  const { refreshPersonalKeys, clearPersonalKeys } = useGlobalDB();
   const { logEvent } = useLogger(session, isPersonalMode, 'settings');
   React.useEffect(() => { logPageVisit('settings', session?.user?.id, isPersonalMode, {}, session); }, []);
 
@@ -49,10 +49,10 @@ export default function Settings({ session, API_BASE_URL, pineconeKey, setPineco
           )}
           {activeTab === 'danger' && (
             <DangerTab
-              session={session} API_BASE_URL={API_BASE_URL}
-              pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret}
-              setPineconeKey={setPineconeKey} setCloudinarySecret={setCloudinarySecret}
-              refreshPersonalKeys={refreshPersonalKeys}
+              session={session}
+              API_BASE_URL={API_BASE_URL}
+              setPineconeKey={setPineconeKey}
+              setCloudinarySecret={setCloudinarySecret}
               clearPersonalKeys={clearPersonalKeys}
               onNavigate={onNavigate}
               onAccountDeleted={onAccountDeleted}
@@ -308,7 +308,12 @@ function ConfigTab({ session, API_BASE_URL, savedPineconeKey, savedCloudinarySec
 }
 
 /* ═══════════════ TAB 3 — DANGER ZONE ═══════════════ */
-function DangerTab({ session, API_BASE_URL, pineconeKey, cloudinarySecret, setPineconeKey, setCloudinarySecret, refreshPersonalKeys, clearPersonalKeys, onNavigate, onAccountDeleted, logEvent }) {
+function DangerTab({ session, API_BASE_URL, setPineconeKey, setCloudinarySecret, clearPersonalKeys, onNavigate, onAccountDeleted, logEvent }) {
+  // Always use personal keys directly from context — not from App state props
+  // App state props can be empty if mode was switched; context always has the real keys
+  const { personalPinecone, personalCloudinary } = useGlobalDB();
+  const pineconeKey      = personalPinecone;
+  const cloudinarySecret = personalCloudinary;
   const [confirmReset,  setConfirmReset]  = useState('');
   const [confirmDelete, setConfirmDelete] = useState('');
   const [isResetting,   setIsResetting]   = useState(false);

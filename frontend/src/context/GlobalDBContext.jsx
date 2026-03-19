@@ -4,18 +4,18 @@ import { supabase } from '../supabaseClient';
 
 const GlobalDBContext = createContext(null);
 
-export function GlobalDBProvider({ children, session, pineconeKey, cloudinarySecret, setPineconeKey, setCloudinarySecret }) {
-  const [isPersonalMode,     setIsPersonalMode]     = useState(false);
+export function GlobalDBProvider({ children, session, setPineconeKey, setCloudinarySecret }) {
   const [hasPersonalKeys,    setHasPersonalKeys]    = useState(false);
   const [personalPinecone,   setPersonalPinecone]   = useState('');
   const [personalCloudinary, setPersonalCloudinary] = useState('');
+  const [keysLoaded,         setKeysLoaded]         = useState(false);
 
   useEffect(() => {
     if (!session) {
-      setIsPersonalMode(false);
       setHasPersonalKeys(false);
       setPersonalPinecone('');
       setPersonalCloudinary('');
+      setKeysLoaded(false);
       setPineconeKey('');
       setCloudinarySecret('');
       return;
@@ -32,29 +32,14 @@ export function GlobalDBProvider({ children, session, pineconeKey, cloudinarySec
         setPersonalCloudinary(cld);
         const hasKeys = !!(pc && cld);
         setHasPersonalKeys(hasKeys);
+        // Always inject keys into App state — no manual toggle needed
         if (hasKeys) {
-          setIsPersonalMode(true);
           setPineconeKey(pc);
           setCloudinarySecret(cld);
-        } else {
-          setIsPersonalMode(false);
-          setPineconeKey('');
-          setCloudinarySecret('');
         }
+        setKeysLoaded(true);
       });
-  }, [session?.user?.id]);  // key on user ID only — avoids cascade on token refresh
-
-  const toggleMode = (wantPersonal) => {
-    if (wantPersonal && !hasPersonalKeys) return;
-    setIsPersonalMode(wantPersonal);
-    if (wantPersonal) {
-      setPineconeKey(personalPinecone);
-      setCloudinarySecret(personalCloudinary);
-    } else {
-      setPineconeKey('');
-      setCloudinarySecret('');
-    }
-  };
+  }, [session?.user?.id]);
 
   const refreshPersonalKeys = async () => {
     if (!session) return;
@@ -70,41 +55,36 @@ export function GlobalDBProvider({ children, session, pineconeKey, cloudinarySec
     const hasKeys = !!(pc && cld);
     setHasPersonalKeys(hasKeys);
     if (hasKeys) {
-      setIsPersonalMode(true);
       setPineconeKey(pc);
       setCloudinarySecret(cld);
     }
   };
 
-  // FIX #3 & #4 — called after Reset or Delete Account
-  // Clears keys from Supabase + switches to Guest mode instantly
   const clearPersonalKeys = async () => {
     if (!session) return;
     await supabase
       .from('user_settings')
       .upsert({
-        user_id:          session.user.id,
-        pinecone_key:     '',
+        user_id:           session.user.id,
+        pinecone_key:      '',
         cloudinary_secret: '',
-        updated_at:       new Date(),
+        updated_at:        new Date(),
       });
     setPersonalPinecone('');
     setPersonalCloudinary('');
     setHasPersonalKeys(false);
-    setIsPersonalMode(false);
     setPineconeKey('');
     setCloudinarySecret('');
   };
 
   return (
     <GlobalDBContext.Provider value={{
-      isPersonalMode,
       hasPersonalKeys,
-      toggleMode,
-      refreshPersonalKeys,
-      clearPersonalKeys,
+      keysLoaded,
       personalPinecone,
       personalCloudinary,
+      refreshPersonalKeys,
+      clearPersonalKeys,
     }}>
       {children}
     </GlobalDBContext.Provider>
