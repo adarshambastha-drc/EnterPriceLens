@@ -14,76 +14,61 @@ function loadGapiScript() {
   });
 }
 
-// Drive: download one batch of files, size-check each, return valid ones
-// Large files (>10MB) are skipped immediately — never downloaded fully
-async function downloadDriveBatch(driveFiles, accessToken) {
-  const MAX_BYTES = 10 * 1024 * 1024; // 10 MB Cloudinary free limit
-  const valid   = [];
-  const skipped = [];
-  await Promise.all(driveFiles.map(async (f) => {
-    try {
-      const url = `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!res.ok) { skipped.push({ name: f.name, reason: 'Download failed' }); return; }
-      const blob = await res.blob();
-      if (blob.size > MAX_BYTES) {
-        skipped.push({ name: f.name, reason: (blob.size / 1024 / 1024).toFixed(1) + ' MB — max 10 MB' });
-        return;
-      }
-      valid.push(new File([blob], f.name, { type: blob.type || 'image/jpeg' }));
-    } catch {
-      skipped.push({ name: f.name, reason: 'Download failed' });
-    }
-  }));
-  return { valid, skipped };
-}
-
-async function openDrivePickerMulti(accessToken, onBatchReady, onProgress) {
+async function openDrivePickerMulti(accessToken, onFilesPicked, onBatchProgress) {
   await loadGapiScript();
   await new Promise(r => window.gapi.load('picker', r));
+
+  const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
   const pickerCallback = async (data) => {
     if (data.action !== window.google.picker.Action.PICKED) return;
     const allFiles = data.docs;
     const BATCH    = 5;
     const total    = allFiles.length;
-    if (onProgress) onProgress({ downloaded: 0, total });
+    const allValid = [], allSkipped = [];
 
-    // ── Shared queue between downloader and uploader ──────────
-    const queue     = [];   // batches of valid files waiting to upload
-    let   dlDone    = false; // signals downloader finished
+    if (onBatchProgress) onBatchProgress({ downloaded: 0, total, valid: 0, skipped: 0 });
 
-    // ── PRODUCER: download batches, push into queue ───────────
-    const downloader = async () => {
-      let downloaded = 0;
-      for (let i = 0; i < total; i += BATCH) {
-        const chunk = allFiles.slice(i, i + BATCH);
-        const { valid, skipped } = await downloadDriveBatch(chunk, accessToken);
-        downloaded += chunk.length;
-        if (onProgress) onProgress({ downloaded, total });
-        if (valid.length > 0 || skipped.length > 0) {
-          queue.push({ valid, skipped }); // push to queue for uploader
+    for (let i = 0; i < total; i += BATCH) {
+      const chunk = allFiles.slice(i, i + BATCH);
+
+      // Download this batch in parallel
+      const results = await Promise.all(chunk.map(async (f) => {
+        try {
+          const url = `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`;
+          const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+          if (!res.ok) return { skip: true, name: f.name, reason: 'Download failed' };
+          const blob = await res.blob();
+          if (blob.size > MAX_BYTES) {
+            return { skip: true, name: f.name, reason: (blob.size/1024/1024).toFixed(1) + ' MB exceeds 10 MB limit' };
+          }
+          return { skip: false, file: new File([blob], f.name, { type: blob.type || 'image/jpeg' }) };
+        } catch {
+          return { skip: true, name: f.name, reason: 'Download error' };
         }
-        await new Promise(r => setTimeout(r, 10)); // yield to uploader
-      }
-      dlDone = true; // signal: no more batches coming
-    };
+      }));
 
-    // ── CONSUMER: upload batches as they arrive in queue ──────
-    const uploader = async () => {
-      while (!dlDone || queue.length > 0) {
-        if (queue.length > 0) {
-          const { valid, skipped } = queue.shift();
-          await onBatchReady(valid, skipped); // upload this batch
-        } else {
-          // Queue empty but downloader still running — wait briefly
-          await new Promise(r => setTimeout(r, 20));
-        }
-      }
-    };
+      const batchValid   = results.filter(r => !r.skip).map(r => r.file);
+      const batchSkipped = results.filter(r => r.skip);
+      allValid.push(...batchValid);
+      allSkipped.push(...batchSkipped);
 
-    // ── Run both in parallel ───────────────────────────────────
-    await Promise.all([downloader(), uploader()]);
+      if (onBatchProgress) {
+        onBatchProgress({
+          downloaded: Math.min(i + BATCH, total),
+          total,
+          valid:   allValid.length,
+          skipped: allSkipped.length,
+          batch:   batchValid,       // files ready NOW for immediate processing
+          batchSkipped,
+        });
+      }
+
+      // Yield to UI thread between batches
+      await new Promise(r => setTimeout(r, 20));
+    }
+
+    onFilesPicked(allValid, allSkipped);
   };
 
   await new Promise((resolve) => {
@@ -106,6 +91,71 @@ async function openDrivePickerMulti(accessToken, onBatchReady, onProgress) {
   picker.setVisible(true);
 }
 
+
+/* ── DrivePipeline — shows during Drive import ── */
+function DrivePipeline({ p }) {
+  if (!p || !p.total) return null;
+  const pct = Math.round((p.downloaded / p.total) * 100);
+  const stages = [
+    { label:'Drive',      color:'#2a84ff', val: p.total },
+    { label:'Download',   color:'#2a84ff', val: p.downloaded },
+    { label:'Size check', color:'#c9f63c', val: p.valid + p.skipped },
+    { label:'Valid',      color:'#28e89e', val: p.valid },
+  ];
+  return (
+    <div style={{
+      margin:'12px 0', padding:'16px',
+      background:'var(--surface)', border:'1.5px solid var(--border)',
+      borderRadius:'var(--radius-lg)', boxShadow:'3px 3px 0 var(--shadow-soft)',
+    }}>
+      <div style={{display:'flex', justifyContent:'space-between', marginBottom:'10px'}}>
+        <span style={{fontFamily:'var(--font-mono)', fontSize:'0.68rem', color:'var(--ink-ghost)', letterSpacing:'1px', textTransform:'uppercase'}}>
+          // importing from drive
+        </span>
+        <span style={{fontFamily:'var(--font-mono)', fontSize:'0.72rem', color:'var(--lime-dim)', fontWeight:700}}>
+          {p.downloaded}/{p.total} · {p.skipped > 0 ? p.skipped + ' skipped' : 'checking sizes'}
+        </span>
+      </div>
+
+      {/* Progress bar */}
+      <div style={{height:'4px', background:'var(--border)', borderRadius:'2px', overflow:'hidden', marginBottom:'12px'}}>
+        <div style={{
+          height:'100%', borderRadius:'2px', background:'var(--lime)',
+          width: pct + '%', transition:'width 0.3s ease',
+        }} />
+      </div>
+
+      {/* Stage pills */}
+      <div style={{display:'flex', gap:'6px', flexWrap:'wrap'}}>
+        {stages.map((s, i) => (
+          <div key={i} style={{
+            padding:'3px 10px', borderRadius:'20px',
+            background:'var(--surface-2)',
+            border:'1.5px solid ' + (s.val > 0 ? s.color : 'var(--border)'),
+            fontFamily:'var(--font-mono)', fontSize:'0.68rem',
+            color: s.val > 0 ? s.color : 'var(--ink-ghost)',
+            fontWeight: s.val > 0 ? 700 : 400,
+            transition:'all 0.3s',
+          }}>
+            {s.label}: {s.val}
+          </div>
+        ))}
+        {p.skipped > 0 && (
+          <div style={{
+            padding:'3px 10px', borderRadius:'20px',
+            background:'rgba(255,85,51,0.08)',
+            border:'1.5px solid var(--coral)',
+            fontFamily:'var(--font-mono)', fontSize:'0.68rem',
+            color:'var(--coral)', fontWeight:700,
+          }}>
+            skipped: {p.skipped}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, categories, fetchCategories, session, isPersonalMode, onNavigate, showToast, snd }) {
   const [uploadFiles,    setUploadFiles]    = useState([]);
   const [categoryName,   setCategoryName]   = useState('');
@@ -116,7 +166,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
   const [isDrag,         setIsDrag]         = useState(false);
   const [showFaceWarn,   setShowFaceWarn]   = useState(false);
   const [driveLoading,   setDriveLoading]   = useState(false);
-  const [driveProgress,  setDriveProgress]  = useState({ done: 0, total: 0 });
+  const [drivePipeline,  setDrivePipeline]  = useState(null);   // { downloaded, total, valid, skipped }
   const inputRef = useRef(null);
 
   const { logEvent } = useLogger(session, isPersonalMode, 'upload');
@@ -176,93 +226,39 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
   const cancelFaceOn  = () => { setDetectFaces(false); setShowFaceWarn(false); logEvent('upload.face_recognition_toggled', { enabled: false }); };
 
   const handleDrivePick = async () => {
-    if (!session || !categoryName.trim()) {
-      if (!categoryName.trim()) toast('Enter a collection name first, then import from Drive.', 'error');
-      return;
-    }
+    if (!session) return;
     setDriveLoading(true);
-    setDriveProgress({ done: 0, total: 0 });
+    setDrivePipeline(null);
     logEvent('upload.drive_picker_opened');
-
-    const accessToken = session.provider_token;
-    if (!accessToken) {
-      toast('Google Drive access requires re-signing in with Google.', 'error');
-      setDriveLoading(false); return;
-    }
-
-    // Counters across all batches
-    let totalUploaded = 0;
-    let totalSkipped  = [];
-
     try {
+      const accessToken = session.provider_token;
+      if (!accessToken) {
+        toast('Google Drive access requires re-signing in with Google.', 'error');
+        setDriveLoading(false); return;
+      }
       await openDrivePickerMulti(
         accessToken,
-        // onBatchReady — called immediately after each batch of 5 is downloaded
-        async (validFiles, skippedFiles) => {
-          if (skippedFiles?.length) totalSkipped.push(...skippedFiles);
-
-          // Upload this batch immediately
-          for (const file of validFiles) {
-            try {
-              const fd = new FormData();
-              fd.append('files',               file);
-              fd.append('folder_name',         categoryName);
-              fd.append('detect_faces',        detectFaces);
-              fd.append('user_pinecone_key',   pineconeKey    || '');
-              fd.append('user_cloudinary_url', cloudinarySecret || '');
-              fd.append('user_id',             session?.user?.id || '');
-              const res = await fetch(`${API_BASE_URL}/api/upload`, { method: 'POST', body: fd });
-              if (res.ok) {
-                totalUploaded++;
-              } else {
-                let errMsg = 'Upload failed';
-                try { const e = await res.json(); errMsg = e.detail || errMsg; } catch {}
-                totalSkipped.push({ name: file.name, reason: errMsg });
-              }
-            } catch (err) {
-              totalSkipped.push({ name: file.name, reason: err.message });
-            }
+        // onFilesPicked — called once all done, add to file list as before
+        (validFiles, skippedFiles) => {
+          addFiles(validFiles);
+          setDriveLoading(false);
+          setDrivePipeline(null);
+          if (skippedFiles?.length > 0) {
+            const names = skippedFiles.map(s => s.name + ' (' + s.reason + ')').join(', ');
+            toast('⚠️ ' + skippedFiles.length + ' file' + (skippedFiles.length > 1 ? 's' : '') + ' skipped (too large): ' + names, 'error');
           }
-
-          // Register folder in Supabase after first successful upload
-          if (totalUploaded === validFiles.length && session) {
-            await supabase.from('user_folders').upsert(
-              { user_id: session.user.id, folder_name: categoryName },
-              { onConflict: 'user_id,folder_name' }
-            ).catch(() => {});
-          }
+          logEvent('upload.drive_files_imported', { count: validFiles.length, skipped: skippedFiles?.length || 0 });
         },
-        // onProgress — update UI
-        ({ downloaded, total, skipped }) => {
-          setDriveProgress({ done: downloaded, total });
+        // onBatchProgress — update pipeline animation
+        (progress) => {
+          setDrivePipeline(progress);
         }
       );
-
-      // All batches done — show final summary
-      setDriveLoading(false);
-      setDriveProgress({ done: 0, total: 0 });
-
-      if (totalUploaded > 0) {
-        beep.upload();
-        fetchCategories();
-        if (totalSkipped.length === 0) {
-          toast('✅ ' + totalUploaded + ' image' + (totalUploaded > 1 ? 's' : '') + ' imported and uploaded to "' + categoryName + '"!', 'success');
-        } else {
-          const skipNames = totalSkipped.map(s => s.name + ' (' + s.reason + ')').join(', ');
-          toast('✅ ' + totalUploaded + ' uploaded · ⚠️ ' + totalSkipped.length + ' skipped: ' + skipNames, 'warning');
-        }
-        logEvent('upload.drive_complete', { uploaded: totalUploaded, skipped: totalSkipped.length });
-      } else if (totalSkipped.length > 0) {
-        beep.error();
-        const skipNames = totalSkipped.map(s => s.name + ' (' + s.reason + ')').join(', ');
-        toast('⚠️ All files skipped: ' + skipNames, 'error');
-      }
-
     } catch (err) {
       console.error('Drive picker error:', err);
       toast('Could not open Google Drive. Please try again.', 'error');
       setDriveLoading(false);
-      setDriveProgress({ done: 0, total: 0 });
+      setDrivePipeline(null);
     }
   };
 
@@ -273,7 +269,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
     setIsUploading(true); setUploadProgress(0);
     const _t0 = Date.now();
     let done = 0;
-    const skipped = []; // { name, reason }
+    const skipped = [];
     const total = uploadFiles.length;
     logEvent('upload.initiated', {
       folder: categoryName, file_count: total,
@@ -282,16 +278,13 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
     });
     try {
       for (const file of uploadFiles) {
-        // ── Pre-flight: client-side size check ─────────────────
-        // Cloudinary free tier limit is 10 MB (10485760 bytes)
-        const MAX_CLD_BYTES = 10 * 1024 * 1024; // 10 MB
-        if (file.size > MAX_CLD_BYTES) {
-          skipped.push({ name: file.name, reason: `Too large (${(file.size / 1024 / 1024).toFixed(1)} MB — max 10 MB)` });
+        // Pre-flight size check — skip files >10MB
+        if (file.size > 10 * 1024 * 1024) {
+          skipped.push({ name: file.name, reason: (file.size/1024/1024).toFixed(1) + ' MB — max 10 MB' });
           done++;
-          setUploadProgress(done === total ? 99 : Math.round((done / total) * 95));
-          continue; // skip, do NOT abort
+          setUploadProgress(Math.round((done / total) * 95));
+          continue;
         }
-
         const fd = new FormData();
         fd.append('files', file);
         fd.append('folder_name', categoryName);
@@ -301,40 +294,33 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
         fd.append('user_id',             session?.user?.id || '');
         const res = await fetch(`${API_BASE_URL}/api/upload`, { method: 'POST', body: fd });
         if (!res.ok) {
-          let errMsg = 'Upload failed';
+          // FIX #9: handle non-JSON responses gracefully
+          let errMsg = 'Upload failed. Please try again.';
           try {
             const e = await res.json();
             errMsg = e.detail || errMsg;
           } catch {
-            if (res.status === 404) errMsg = 'Pinecone index not found — re-verify keys in Settings.';
-            else if (res.status === 401) errMsg = 'Invalid Pinecone API Key.';
-            else if (res.status === 500) errMsg = 'Server error — re-verify keys in Settings.';
+            if (res.status === 404) errMsg = 'Pinecone index not found. Go to Settings → Verify & Save to recreate your indexes.';
+            else if (res.status === 401) errMsg = 'Invalid Pinecone API Key. Check your key in Settings.';
+            else if (res.status === 500) errMsg = 'Server error. Please re-verify your keys in Settings.';
           }
-          // ── Per-file error: detect specific skippable errors ──
-          const isSkippable =
+          const isFileTooLarge =
             errMsg.toLowerCase().includes('file size too large') ||
-            errMsg.toLowerCase().includes('maximum is') ||
-            errMsg.toLowerCase().includes('upgrade your plan') ||
             errMsg.toLowerCase().includes('10485760') ||
             res.status === 413;
-
-          if (isSkippable) {
-            // Extract size from Cloudinary error if possible
-            const sizeMatch = errMsg.match(/Got (\d+)/);
-            const sizeMB = sizeMatch ? (parseInt(sizeMatch[1]) / 1024 / 1024).toFixed(1) + ' MB' : 'too large';
-            skipped.push({ name: file.name, reason: `File too large (${sizeMB} — max 10 MB on free tier)` });
+          if (isFileTooLarge) {
+            skipped.push({ name: file.name, reason: 'File too large for Cloudinary free tier' });
           } else {
-            // Non-skippable error (auth, network, server) — abort all
             throw new Error(errMsg);
           }
         } else {
           done++;
         }
-        setUploadProgress(done === total ? 99 : Math.round(((done + skipped.length) / total) * 95));
+        setUploadProgress(Math.round(((done + skipped.length) / total) * 95));
       }
 
-      // Register folder in Supabase if at least one succeeded
-      if (done > 0 && session) {
+      // Register folder in Supabase
+      if (session) {
         await supabase.from('user_folders').upsert(
           { user_id: session.user.id, folder_name: categoryName },
           { onConflict: 'user_id,folder_name' }
@@ -342,34 +328,20 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
       }
 
       setUploadProgress(100);
-      await new Promise(r => setTimeout(r, 400));
-
-      // ── Build result toast ──────────────────────────────────
-      if (done > 0 && skipped.length === 0) {
-        beep.upload();
-        toast(`✅ Uploaded ${done} image${done > 1 ? 's' : ''} to "${categoryName}"!`, 'success');
-      } else if (done > 0 && skipped.length > 0) {
-        beep.upload();
-        const skipNames = skipped.map(s => s.name + ' (' + s.reason + ')').join(', ');
-        toast(`✅ ${done} uploaded · ⚠️ ${skipped.length} skipped (too large): ${skipNames}`, 'warning');
-      } else if (done === 0 && skipped.length > 0) {
-        beep.error();
-        const skipNames = skipped.map(s => s.name + ' (' + s.reason + ')').join(', ');
-        toast(`⚠️ All ${skipped.length} file${skipped.length > 1 ? 's' : ''} skipped — exceeded 10 MB limit: ${skipNames}`, 'error');
-      }
-
+      await new Promise(r => setTimeout(r, 500));
+      beep.upload();
       logEvent('upload.complete', {
-        folder: categoryName, files_uploaded: done, files_skipped: skipped.length,
+        folder: categoryName, files_uploaded: done,
         detect_faces: detectFaces, duration_ms: Date.now() - _t0,
       });
-
-      if (done > 0) {
-        setUploadFiles([]); setCategoryName('');
-        fetchCategories();
+      if (skipped.length > 0) {
+        const names = skipped.map(s => s.name).join(', ');
+        toast('✅ ' + done + ' uploaded · ⚠️ ' + skipped.length + ' skipped (too large): ' + names, 'warning');
       } else {
-        // Keep files in UI so user can see what was skipped
-        setUploadFiles(prev => prev.filter(f => !skipped.find(s => s.name === f.name)));
+        toast('✅ Uploaded ' + done + ' image' + (done > 1 ? 's' : '') + ' to "' + categoryName + '"!', 'success');
       }
+      setUploadFiles([]); setCategoryName('');
+      fetchCategories();
     } catch (err) {
       beep.error();
       logEvent('upload.error', { folder: categoryName, detect_faces: detectFaces, error: err.message, duration_ms: Date.now() - _t0 });
@@ -455,6 +427,8 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
                 </label>
               </div>
 
+              <DrivePipeline p={drivePipeline} />
+
               {session && (
                 <button
                   className="drive-pick-btn"
@@ -464,27 +438,11 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
                   style={{ marginTop: '4px' }}
                 >
                   {driveLoading ? (
-                    <div style={{display:'flex', flexDirection:'column', alignItems:'center', gap:'6px', width:'100%'}}>
-                      <div style={{display:'flex', alignItems:'center', gap:'8px'}}>
-                        <span className="upload-spinner" />
-                        {driveProgress.total > 0
-                          ? `Downloading ${driveProgress.done} / ${driveProgress.total} files…`
-                          : 'Opening Google Drive…'
-                        }
-                      </div>
-                      {driveProgress.total > 0 && (
-                        <div style={{width:'100%', height:'3px', background:'var(--border)', borderRadius:'2px', overflow:'hidden'}}>
-                          <div style={{
-                            height:'100%', borderRadius:'2px',
-                            background:'var(--lime)',
-                            width: driveProgress.total > 0
-                              ? ((driveProgress.done / driveProgress.total) * 100) + '%'
-                              : '0%',
-                            transition:'width 0.3s ease',
-                          }} />
-                        </div>
-                      )}
-                    </div>
+                    <><span className="upload-spinner" />
+                      {drivePipeline?.total > 0
+                        ? 'Downloading ' + drivePipeline.downloaded + ' / ' + drivePipeline.total + ' files…'
+                        : 'Opening Drive…'}
+                    </>
                   ) : (
                     <>
                       <svg width="16" height="16" viewBox="0 0 87.3 78" style={{ flexShrink: 0 }}>
