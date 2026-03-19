@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import './Home.css';
 import { ALL_BLOGS } from './Blog';
+import { supabase } from '../supabaseClient';
 
 /* ─── Scroll reveal hook ──────────────────────────────────────── */
 function useReveal(threshold = 0.1) {
@@ -157,7 +158,7 @@ function HomeBlogModal({ post, onClose }) {
 /* ═══════════════════════════════════════════════════════════════
    HOME PAGE
 ═══════════════════════════════════════════════════════════════ */
-export default function Home({ onNavigate, session, isMuted, savedAvatarUrl }) {
+export default function Home({ onNavigate, session, savedAvatarUrl }) {
   const [activeBlog, setActiveBlog] = useState(null);
 
   const archTitleRef = useReveal(0.1);
@@ -169,7 +170,24 @@ export default function Home({ onNavigate, session, isMuted, savedAvatarUrl }) {
   const socialRef    = useReveal(0.08);
   const footerRef    = useReveal(0.04);
 
-  const greeting = getGreeting();
+  const [isNewUser, setIsNewUser] = useState(false);
+
+  // Determine if new user — check if user_settings row exists
+  // Deleted account → row removed → treated as new user on next login
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    supabase
+      .from('user_settings')
+      .select('user_id')
+      .eq('user_id', session.user.id)
+      .single()
+      .then(({ data, error }) => {
+        // No row = new user (first login or after account deletion)
+        setIsNewUser(!data || !!error);
+      });
+  }, [session?.user?.id]);
+
+  const greeting  = getGreeting();
   const displayName = session?.user?.user_metadata?.full_name?.split(' ')[0]
     || session?.user?.email?.split('@')[0]
     || null;
@@ -217,21 +235,42 @@ export default function Home({ onNavigate, session, isMuted, savedAvatarUrl }) {
                 <div className="hwc-top">
                   <img className="hwc-avatar" src={avatarUrl} alt="avatar" />
                   <div className="hwc-text">
-                    <span className="hwc-greeting">{greeting.emoji} {greeting.text}</span>
+                    <span className="hwc-greeting">
+                      {isNewUser
+                        ? '👋 Welcome'
+                        : `${greeting.emoji} ${greeting.text}`}
+                    </span>
                     <span className="hwc-name">{displayName || 'there'}!</span>
                   </div>
                 </div>
-                <p className="hwc-sub">Your Enterprise Lens is ready. What are we searching today?</p>
+                <p className="hwc-sub">
+                  {isNewUser
+                    ? "Let's get you set up! Add your API keys to unlock all features."
+                    : "Your Enterprise Lens is ready. What are we searching today?"}
+                </p>
                 <div className="hwc-actions">
-                  <button className="hwc-btn primary" onClick={() => { snd.click(); onNavigate?.('search'); }}>
-                    🔍 Search
-                  </button>
-                  <button className="hwc-btn secondary" onClick={() => { snd.click(); onNavigate?.('upload'); }}>
-                    ☁️ Upload
-                  </button>
-                  <button className="hwc-btn ghost" onClick={() => { snd.click(); onNavigate?.('settings'); }}>
-                    ⚙️ Settings
-                  </button>
+                  {isNewUser ? (
+                    <>
+                      <button className="hwc-btn primary" onClick={() => { snd.click(); onNavigate?.('settings'); }}>
+                        ⚙️ Setup Account
+                      </button>
+                      <button className="hwc-btn ghost" onClick={() => { snd.click(); onNavigate?.('search'); }}>
+                        🔍 Explore
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button className="hwc-btn primary" onClick={() => { snd.click(); onNavigate?.('search'); }}>
+                        🔍 Search
+                      </button>
+                      <button className="hwc-btn secondary" onClick={() => { snd.click(); onNavigate?.('upload'); }}>
+                        ☁️ Upload
+                      </button>
+                      <button className="hwc-btn ghost" onClick={() => { snd.click(); onNavigate?.('settings'); }}>
+                        ⚙️ Settings
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             ) : (

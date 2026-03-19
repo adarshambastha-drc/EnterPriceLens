@@ -93,7 +93,7 @@ function LoginModal({ onClose }) {
 
 
 // ── OnboardingModal — shown once after login if no keys configured ─
-function OnboardingModal({ session, API_BASE_URL, setPineconeKey, setCloudinarySecret }) {
+function OnboardingModal({ session, API_BASE_URL, setPineconeKey, setCloudinarySecret, onSignOut }) {
   const { refreshPersonalKeys } = useGlobalDB();
   const [pine,    setPine]    = useState('');
   const [cld,     setCld]     = useState('');
@@ -243,6 +243,15 @@ function OnboardingModal({ session, API_BASE_URL, setPineconeKey, setCloudinaryS
             border:'none', cursor: saving ? 'wait' : 'pointer', transition:'all .2s'}}>
           {saving ? '⏳ Verifying & Setting Up…' : '🚀 Setup My Account'}
         </button>
+
+        {/* Sign out option */}
+        <button
+          onClick={onSignOut}
+          style={{width:'100%', marginTop:'12px', padding:'10px', borderRadius:'12px',
+            background:'transparent', color:'var(--color-text-tertiary)', fontSize:'13px',
+            border:'1px solid var(--color-border-tertiary)', cursor:'pointer'}}>
+          Sign out instead
+        </button>
       </div>
     </div>
   );
@@ -379,11 +388,31 @@ function AppShell({
     if (activeTab === 'explorer' && !hasPersonalKeys) nav('home');
   }, [hasPersonalKeys]);
 
-  // Files tab only visible when logged in AND in personal mode
+  // Files tab only visible when logged in AND has personal keys
   const showFiles = !!(session && hasPersonalKeys);
+
+  // ONBOARDING GATE:
+  // Logged in + keys not yet loaded → wait (show nothing extra)
+  // Logged in + keys loaded + no keys → block everything, show setup modal
+  // Logged out → normal access to default DB
+  const showOnboarding = !!(session && keysLoaded && !hasPersonalKeys);
 
   return (
       <div className="app-root">
+        {/* ── ONBOARDING GATE — blocks all features until keys configured ── */}
+        {showOnboarding && (
+          <OnboardingModal
+            session={session}
+            API_BASE_URL={API_BASE_URL}
+            setPineconeKey={setPineconeKey}
+            setCloudinarySecret={setCloudinarySecret}
+            onSignOut={() => {
+              setPineconeKey(''); setCloudinarySecret('');
+              supabase.auth.signOut();
+              showToast('👋 See you soon!', 'bye');
+            }}
+          />
+        )}
         {/* ── NAVBAR ──────────────────────────────────────────── */}
         <header className="app-navbar">
           <button className="nav-logo-btn" onClick={() => nav('home')}>
@@ -510,8 +539,8 @@ function AppShell({
         {/* ── PAGES ───────────────────────────────────────────── */}
         <main className="app-main">
           {activeTab === 'home'     && <Home     onNavigate={nav} session={session} />}
-          {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} setSelectedImageUrl={setSelectedImageUrl} session={session} />}
-          {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} session={session} />}
+          {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={session && !hasPersonalKeys ? '__blocked__' : pineconeKey} cloudinarySecret={cloudinarySecret} setSelectedImageUrl={setSelectedImageUrl} session={session} />}
+          {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={session && !hasPersonalKeys ? '__blocked__' : pineconeKey} cloudinarySecret={cloudinarySecret} categories={categories} fetchCategories={() => fetchCategories(cloudinarySecret)} session={session} />}
           {activeTab === 'blog'     && <Blog     onNavigate={nav} highlightId={blogHighlightId} onHighlightConsumed={() => setBlogHighlightId(null)} />}
           {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
           {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} cloudinarySecret={cloudinarySecret} />}
