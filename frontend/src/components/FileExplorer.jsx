@@ -9,9 +9,10 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
   const [images,           setImages,           ] = useState([]);
   const [loadingFolders,   setLoadingFolders]   = useState(true);
   const [loadingImages,    setLoadingImages]    = useState(false);
+  const [loadingMore,      setLoadingMore]      = useState(false);
+  const [nextCursor,       setNextCursor]       = useState('');
+  const [hasMore,          setHasMore]          = useState(false);
   const [toast,            setToast]            = useState(null);
-  const [page,             setPage]             = useState(1);
-  const PAGE_SIZE = 30; // images per page
 
   // Delete image state
   const [deleteImgTarget,  setDeleteImgTarget]  = useState(null);
@@ -57,24 +58,31 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
   useEffect(() => { loadFolders(); }, [loadFolders]);
 
   // Load images for a folder
-  const loadImages = async (folderName) => {
+  const loadImages = async (folderName, cursor = '', append = false) => {
     if (!hasKeys) return;
-    setLoadingImages(true); setImages([]);
+    if (append) setLoadingMore(true);
+    else { setLoadingImages(true); setImages([]); }
     try {
       const fd = new FormData();
       fd.append('user_cloudinary_url', cloudinarySecret);
       fd.append('folder_name', folderName);
+      fd.append('next_cursor', cursor);
+      fd.append('page_size', '60');
       const res = await fetch(`${API_BASE_URL}/api/cloudinary/folder-images`, { method: 'POST', body: fd });
       if (!res.ok) throw new Error('Failed to load images');
       const data = await res.json();
-      setImages(data.images || []);
+      setImages(prev => append ? [...prev, ...(data.images || [])] : (data.images || []));
+      setNextCursor(data.next_cursor || '');
+      setHasMore(!!data.next_cursor);
     } catch (err) { showToast('❌ ' + err.message, 'error'); }
-    setLoadingImages(false);
+    if (append) setLoadingMore(false);
+    else setLoadingImages(false);
   };
 
   const handleSelectFolder = (folder) => {
     setSelectedFolder(folder);
-    setPage(1);
+    setNextCursor('');
+    setHasMore(false);
     loadImages(folder.folder_name);
   };
 
@@ -274,14 +282,14 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
                   📁 {selectedFolder.folder_name}
                 </h2>
                 <span className="explorer-count-badge">
-                  {Math.min(page * PAGE_SIZE, images.length)} / {images.length} images
+                  {images.length}{hasMore ? '+' : ''} images
                 </span>
               </div>
               <div className="explorer-image-grid">
-                {images.slice(0, page * PAGE_SIZE).map((img, i) => (
+                {images.map((img, i) => (
                   <div key={i} className="explorer-img-card">
                     <img
-                      src={img.url}
+                      src={img.thumb_url || img.url}
                       alt={img.public_id}
                       className="explorer-img"
                       loading="lazy"
@@ -296,18 +304,25 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
                     </div>
                   </div>
                 ))}
+                {/* Load more */}
+                {hasMore && (
+                  <div style={{gridColumn:'1/-1', display:'flex', justifyContent:'center', padding:'16px 0'}}>
+                    <button
+                      className="explorer-load-more-btn"
+                      onClick={() => loadImages(selectedFolder.folder_name, nextCursor, true)}
+                      disabled={loadingMore}
+                    >
+                      {loadingMore
+                        ? <span style={{display:'flex',alignItems:'center',gap:'8px'}}>
+                            <span className="explorer-spinner" style={{width:'14px',height:'14px',borderWidth:'2px'}}/>
+                            Loading…
+                          </span>
+                        : 'Load more images ↓'
+                      }
+                    </button>
+                  </div>
+                )}
               </div>
-              {/* Load more button */}
-              {images.length > page * PAGE_SIZE && (
-                <div style={{display:'flex', justifyContent:'center', marginTop:'24px'}}>
-                  <button
-                    className="explorer-load-more-btn"
-                    onClick={() => setPage(p => p + 1)}
-                  >
-                    Load more · {images.length - page * PAGE_SIZE} remaining
-                  </button>
-                </div>
-              )}
             </>
           )}
         </main>
