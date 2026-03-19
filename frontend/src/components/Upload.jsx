@@ -146,6 +146,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
     setIsUploading(true); setUploadProgress(0);
     const _t0 = Date.now();
     let done = 0;
+    const skipped = []; // { name, reason }
     const total = uploadFiles.length;
     logEvent('upload.initiated', {
       folder: categoryName, file_count: total,
@@ -154,6 +155,16 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
     });
     try {
       for (const file of uploadFiles) {
+        // ── Pre-flight: client-side size check ─────────────────
+        // Cloudinary free tier limit is 10 MB (10485760 bytes)
+        const MAX_CLD_BYTES = 10 * 1024 * 1024; // 10 MB
+        if (file.size > MAX_CLD_BYTES) {
+          skipped.push({ name: file.name, reason: `Too large (${(file.size / 1024 / 1024).toFixed(1)} MB — max 10 MB)` });
+          done++;
+          setUploadProgress(done === total ? 99 : Math.round((done / total) * 95));
+          continue; // skip, do NOT abort
+        }
+
         const fd = new FormData();
         fd.append('files', file);
         fd.append('folder_name', categoryName);
@@ -163,24 +174,40 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
         fd.append('user_id',             session?.user?.id || '');
         const res = await fetch(`${API_BASE_URL}/api/upload`, { method: 'POST', body: fd });
         if (!res.ok) {
-          // FIX #9: handle non-JSON responses gracefully
-          let errMsg = 'Upload failed. Please try again.';
+          let errMsg = 'Upload failed';
           try {
             const e = await res.json();
             errMsg = e.detail || errMsg;
           } catch {
-            if (res.status === 404) errMsg = 'Pinecone index not found. Go to Settings → Verify & Save to recreate your indexes.';
-            else if (res.status === 401) errMsg = 'Invalid Pinecone API Key. Check your key in Settings.';
-            else if (res.status === 500) errMsg = 'Server error. Please re-verify your keys in Settings.';
+            if (res.status === 404) errMsg = 'Pinecone index not found — re-verify keys in Settings.';
+            else if (res.status === 401) errMsg = 'Invalid Pinecone API Key.';
+            else if (res.status === 500) errMsg = 'Server error — re-verify keys in Settings.';
           }
-          throw new Error(errMsg);
+          // ── Per-file error: detect specific skippable errors ──
+          const isSkippable =
+            errMsg.toLowerCase().includes('file size too large') ||
+            errMsg.toLowerCase().includes('maximum is') ||
+            errMsg.toLowerCase().includes('upgrade your plan') ||
+            errMsg.toLowerCase().includes('10485760') ||
+            res.status === 413;
+
+          if (isSkippable) {
+            // Extract size from Cloudinary error if possible
+            const sizeMatch = errMsg.match(/Got (\d+)/);
+            const sizeMB = sizeMatch ? (parseInt(sizeMatch[1]) / 1024 / 1024).toFixed(1) + ' MB' : 'too large';
+            skipped.push({ name: file.name, reason: `File too large (${sizeMB} — max 10 MB on free tier)` });
+          } else {
+            // Non-skippable error (auth, network, server) — abort all
+            throw new Error(errMsg);
+          }
+        } else {
+          done++;
         }
-        done++;
-        setUploadProgress(done === total ? 99 : Math.round((done / total) * 95));
+        setUploadProgress(done === total ? 99 : Math.round(((done + skipped.length) / total) * 95));
       }
 
-      // Register folder in Supabase
-      if (session) {
+      // Register folder in Supabase if at least one succeeded
+      if (done > 0 && session) {
         await supabase.from('user_folders').upsert(
           { user_id: session.user.id, folder_name: categoryName },
           { onConflict: 'user_id,folder_name' }
@@ -188,15 +215,42 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
       }
 
       setUploadProgress(100);
-      await new Promise(r => setTimeout(r, 500));
-      beep.upload();
+      await new Promise(r => setTimeout(r, 400));
+
+      // ── Build result toast ──────────────────────────────────
+      if (done > 0 && skipped.length === 0) {
+        beep.upload();
+        toast(`✅ Uploaded ${done} image${done > 1 ? 's' : ''} to "${categoryName}"!`, 'success');
+      } else if (done > 0 && skipped.length > 0) {
+        beep.upload();
+        toast(
+          `✅ ${done} uploaded · ⚠️ ${skipped.length} skipped (too large)
+${skipped.map(s => `• ${s.name}: ${s.reason}`).join('
+')}`,
+          'warning'
+        );
+      } else if (done === 0 && skipped.length > 0) {
+        beep.error();
+        toast(
+          `⚠️ All ${skipped.length} file${skipped.length > 1 ? 's' : ''} skipped — all exceeded 10 MB Cloudinary limit.
+${skipped.map(s => `• ${s.name}: ${s.reason}`).join('
+')}`,
+          'error'
+        );
+      }
+
       logEvent('upload.complete', {
-        folder: categoryName, files_uploaded: done,
+        folder: categoryName, files_uploaded: done, files_skipped: skipped.length,
         detect_faces: detectFaces, duration_ms: Date.now() - _t0,
       });
-      toast(`✅ Uploaded ${done} image${done > 1 ? 's' : ''} to "${categoryName}"!`, 'success');
-      setUploadFiles([]); setCategoryName('');
-      fetchCategories();
+
+      if (done > 0) {
+        setUploadFiles([]); setCategoryName('');
+        fetchCategories();
+      } else {
+        // Keep files in UI so user can see what was skipped
+        setUploadFiles(prev => prev.filter(f => !skipped.find(s => s.name === f.name)));
+      }
     } catch (err) {
       beep.error();
       logEvent('upload.error', { folder: categoryName, detect_faces: detectFaces, error: err.message, duration_ms: Date.now() - _t0 });
@@ -215,7 +269,7 @@ export default function Upload({ API_BASE_URL, pineconeKey, cloudinarySecret, ca
             <div className="face-warn-icon">⚠️</div>
             <h3 className="face-warn-title">Enable Facial Recognition?</h3>
             <p className="face-warn-body">
-              Each image goes through the <strong>Face Recognition Lane</strong> (SCRFD-10GF + ArcFace-R100 + AdaFace IR-50)
+              Each image goes through a <strong>second AI pipeline</strong> (RetinaFace + GhostFaceNet)
               alongside standard object embeddings.
             </p>
             <p className="face-warn-body" style={{ marginTop: '10px' }}>
