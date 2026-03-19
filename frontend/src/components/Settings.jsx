@@ -7,7 +7,8 @@ import { useLogger, logPageVisit } from '../hooks/useLogger';
 
 export default function Settings({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret, onNavigate, onAvatarUpdate, onAccountDeleted }) {
   const [activeTab, setActiveTab] = useState('profile');
-  const { refreshPersonalKeys, clearPersonalKeys } = useGlobalDB();
+  const { refreshPersonalKeys, clearPersonalKeys, hasPersonalKeys } = useGlobalDB();
+  const isPersonalMode = hasPersonalKeys; // alias — isPersonalMode removed, use hasPersonalKeys
   const { logEvent } = useLogger(session, isPersonalMode, 'settings');
   React.useEffect(() => { logPageVisit('settings', session?.user?.id, isPersonalMode, {}, session); }, []);
 
