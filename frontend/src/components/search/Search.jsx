@@ -9,7 +9,7 @@ import ObjectResults from './components/ObjectResults';
 import SearchEmptyState from './components/SearchEmptyState';
 
 // 👇 Importing your single, original CSS file
-import '../Search.css';
+import './Search.css';
 
 export default function Search({ API_BASE_URL, pineconeKey, cloudinarySecret, setSelectedImageUrl, session, isPersonalMode, showToast, snd }) {
   const [showFaceWarn, setShowFaceWarn] = useState(false);
