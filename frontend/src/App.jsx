@@ -4,11 +4,11 @@ import './App.css';
 import { supabase } from './supabaseClient';
 import { GlobalDBProvider, useGlobalDB } from './context/GlobalDBContext';
 
-import Home         from './components/Home';
-import Search       from './components/Search';
-import Upload       from './components/Upload';
+import Home         from './components/home/Home';
+import Search       from './components/search/Search';
+import Upload       from './components/upload/Upload';
 import Settings     from './components/Settings';
-import Blog         from './components/Blog';
+import Blog         from './components/blog/Blog';
 import Docs         from './components/Docs';
 import FileExplorer from './components/FileExplorer';
 import AdminPage    from './components/AdminPage';

@@ -1,0 +1,94 @@
+// src/features/search/components/SearchControls.jsx
+import React, { useRef, useState } from 'react';
+
+export default function SearchControls({ state, actions, session, logEvent, setShowFaceWarn }) {
+  const [isDrag, setIsDrag] = useState(false);
+  const inputRef = useRef(null);
+
+  const handleFile = (file) => {
+    if (!file?.type.startsWith('image/')) return;
+    actions.setQueryFile(file); actions.setQueryPreview(URL.createObjectURL(file));
+    actions.resetState();
+    logEvent('search.image_selected', { filename: file.name });
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault(); e.stopPropagation(); setIsDrag(false);
+    handleFile(e.dataTransfer.files?.[0]);
+  };
+
+  const clearQuery = (e) => {
+    e.stopPropagation();
+    actions.setQueryFile(null); actions.setQueryPreview(null); actions.resetState();
+    if (inputRef.current) inputRef.current.value = '';
+    logEvent('search.image_cleared');
+  };
+
+  return (
+    <aside className="page-sidebar">
+      <div className="glass-card search-control-card">
+        <span className="section-eyebrow">// smart search</span>
+        <h2 className="section-h2">Query <span>Image</span></h2>
+        <p className="section-sub" style={{marginBottom:'24px'}}>
+          Upload a reference image to search the vector database.
+        </p>
+
+        <div className={`drop-area search-drop ${isDrag ? ' drag-active' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setIsDrag(true); }}
+          onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setIsDrag(false); }} 
+          onDrop={handleDrop}
+          onClick={() => inputRef.current?.click()}>
+          
+          {state.queryPreview ? (
+            <div className="search-preview-wrap">
+              <img src={state.queryPreview} alt="Query" className="search-preview-img" />
+              <button className="search-clear-btn" onClick={clearQuery}>✕</button>
+            </div>
+          ) : (
+            <>
+              <div className="drop-icon">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+                </svg>
+              </div>
+              <p className="drop-primary">Drag &amp; Drop image here</p>
+              <p className="drop-secondary">or click to browse · jpg, png, webp</p>
+            </>
+          )}
+          <input type="file" ref={inputRef} style={{display:'none'}} onChange={e => handleFile(e.target.files?.[0])} accept="image/*" />
+        </div>
+
+        {session && (
+          <button className="drive-pick-btn" onClick={actions.handleDrivePick} disabled={state.driveLoading} type="button">
+            {state.driveLoading ? (
+              <><span className="search-spinner" /> Connecting…</>
+            ) : (
+              <>Pick from Google Drive</>
+            )}
+          </button>
+        )}
+
+        <div className="slider-wrap">
+          <div className="slider-row">
+            <span>Similarity Threshold</span>
+            <span className="slider-value">{state.minScore}%</span>
+          </div>
+          <input type="range" min="0" max="100" value={state.minScore}
+            onChange={e => actions.setMinScore(e.target.value)} className="styled-range" />
+        </div>
+
+        <div className="toggle-row" style={{opacity:state.isSearching?0.5:1, pointerEvents:state.isSearching?'none':'auto'}}>
+          <input type="checkbox" id="searchFaceToggle" checked={state.detectFaces}
+            onChange={(e) => e.target.checked ? setShowFaceWarn(true) : actions.setDetectFaces(false)} disabled={state.isSearching} />
+          <label htmlFor="searchFaceToggle">
+            Enable Facial Recognition <span className="toggle-hint">(slower)</span>
+          </label>
+        </div>
+
+        <button className="btn-primary" onClick={actions.handleSearch} disabled={state.isSearching || !state.queryFile}>
+          {state.isSearching ? <><span className="search-spinner" />Searching…</> : '🔍 Execute Search'}
+        </button>
+      </div>
+    </aside>
+  );
+}

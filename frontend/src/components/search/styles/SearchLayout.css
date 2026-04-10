@@ -1,0 +1,87 @@
+/* ── Layout & Spacing Fixes ──────────────────────────────────── */
+
+/* 1. Add more space between the left sidebar and right main area */
+.page-split {
+  display: flex;
+  gap: 40px; /* Increases the space between the two main boxes */
+  align-items: flex-start;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+/* 2. Fix the width of the left sidebar so it doesn't stretch */
+.page-sidebar {
+  flex: 0 0 380px; /* Locks the sidebar width to exactly 380px */
+  max-width: 380px;
+}
+
+/* 3. Add more breathing room inside the Awaiting Query box */
+.search-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 80px 40px; /* Adds space between the content and the dashed border */
+  min-height: 500px;  /* Makes the box taller */
+  border: 2px dashed var(--border); /* Ensures the dashed border is visible */
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+/* 4. Increase the spacing between the hint pills */
+.search-hint-pills {
+  display: flex; 
+  gap: 16px; /* Increased from 10px for better spacing */
+  flex-wrap: wrap;
+  justify-content: center; 
+  margin-top: 32px; /* Pushes the pills further down from the text */
+}
+
+/* 5. Make the hint pills look a bit larger and cleaner */
+.hint-pill {
+  padding: 8px 18px; 
+  font-size: 0.75rem;
+}
+
+/* ── Empty State & Animations ────────────────────────────────── */
+.search-empty-state { 
+  position: relative; 
+}
+
+.search-empty-visual {
+  position: relative;
+  width: 80px; height: 80px;
+  margin: 0 auto 24px;
+  display: flex; align-items: center; justify-content: center;
+}
+
+.search-pulse-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--lime);
+  opacity: 0;
+  animation: pulseRing 2.4s cubic-bezier(0.22,1,0.36,1) infinite;
+}
+
+.search-pulse-ring.delay-1 { animation-delay: 0.8s; }
+.search-pulse-ring.delay-2 { animation-delay: 1.6s; }
+
+@keyframes pulseRing {
+  0%   { transform: scale(0.6); opacity: 0.7; }
+  100% { transform: scale(2.2); opacity: 0;   }
+}
+
+.search-hint-pills {
+  display: flex; gap: 10px; flex-wrap: wrap;
+  justify-content: center; margin-top: 20px;
+}
+
+.hint-pill {
+  font-family: var(--font-mono);
+  font-size: 0.7rem; letter-spacing: 0.5px;
+  padding: 6px 14px; border-radius: 20px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  color: var(--ink-dim);
+}
