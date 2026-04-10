@@ -7,7 +7,7 @@ import { GlobalDBProvider, useGlobalDB } from './context/GlobalDBContext';
 import Home         from './components/home/Home';
 import Search       from './components/search/Search';
 import Upload       from './components/upload/Upload';
-import Settings     from './components/Settings';
+import Settings     from './components/settings/Settings';
 import Blog         from './components/blog/Blog';
 import Docs         from './components/Docs';
 import FileExplorer from './components/FileExplorer';
