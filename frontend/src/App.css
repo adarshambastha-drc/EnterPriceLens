@@ -471,9 +471,9 @@ body {
   font-weight: 300; transition: color 0.35s;
 }
 
-/* Page fade-in */
+/* Page fade-in — `to` has no transform so no stacking context persists after animation */
 .page-fade { animation: pageFade 0.4s ease-out both; }
-@keyframes pageFade { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+@keyframes pageFade { from { opacity:0; transform:translateY(10px); } to { opacity:1; } }
 
 /* Drop area */
 .drop-area {

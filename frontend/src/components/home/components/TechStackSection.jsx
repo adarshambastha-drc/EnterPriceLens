@@ -18,7 +18,7 @@ function TechStackSection() {
     {
       logos: [<img key="p" src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/pytorch/pytorch-original.svg" alt="PyTorch" />],
       name: 'PyTorch + InsightFace',
-      desc: 'ArcFace-R100 + AdaFace IR-50 fused 1024-D face vectors. SigLIP + DINOv2 1536-D object vectors.',
+      desc: 'ArcFace-R100 + AdaFace IR-50 · 512-D each (ONNX INT8). SigLIP + DINOv2 fused · 1536-D object embeddings.',
     },
     {
       logos: [<span key="c" style={{ fontSize: '1.8rem' }}>☁️</span>],
@@ -28,7 +28,7 @@ function TechStackSection() {
     {
       logos: [<span key="pc" className="text-logo">🌲 PC</span>],
       name: 'Pinecone',
-      desc: 'Managed vector DB — separate indexes for face (1024-D) and object (1536-D) vectors.',
+      desc: 'Managed vector DB — split face indexes (512-D each) + object index (1536-D). Score-fused at query time.',
     },
   ];
 

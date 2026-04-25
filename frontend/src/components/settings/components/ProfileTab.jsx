@@ -2,8 +2,8 @@
 import React from 'react';
 import { useProfile } from '../hooks/useProfile';
 
-export default function ProfileTab({ session, onAvatarUpdate, logEvent }) {
-  const { state, actions } = useProfile({ session, onAvatarUpdate, logEvent });
+export default function ProfileTab({ session, onAvatarUpdate, onNameUpdate, logEvent }) {
+  const { state, actions } = useProfile({ session, onAvatarUpdate, onNameUpdate, logEvent });
 
   return (
     <div className="tab-panel">

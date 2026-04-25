@@ -20,6 +20,12 @@ export function useExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecr
   const [folderImageCount, setFolderImageCount] = useState(0);
   const [isDeletingFolder, setIsDeletingFolder] = useState(false);
 
+  // Multi-select
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedUrls, setSelectedUrls] = useState(new Set());
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
+
   const hasKeys = !!(pineconeKey && cloudinarySecret);
 
   const showToast = (msg, type = 'success') => {
@@ -62,6 +68,80 @@ export function useExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecr
 
   const handleSelectFolder = (folder) => {
     setSelectedFolder(folder); setNextCursor(''); setHasMore(false); loadImages(folder.folder_name);
+    setSelectionMode(false); setSelectedUrls(new Set()); setBulkDeleteConfirm(false);
+  };
+
+  const toggleSelectionMode = () => {
+    setSelectionMode(prev => !prev);
+    setSelectedUrls(new Set());
+    setBulkDeleteConfirm(false);
+  };
+
+  const toggleImageSelect = (img) => {
+    setSelectedUrls(prev => {
+      const next = new Set(prev);
+      if (next.has(img.url)) { next.delete(img.url); } else { next.add(img.url); }
+      return next;
+    });
+    setBulkDeleteConfirm(false);
+  };
+
+  const selectAll = () => {
+    setSelectedUrls(new Set(images.map(img => img.url)));
+    setBulkDeleteConfirm(false);
+  };
+
+  const clearSelection = () => {
+    setSelectedUrls(new Set());
+    setBulkDeleteConfirm(false);
+  };
+
+  const bulkDelete = async () => {
+    const toDelete = images.filter(img => selectedUrls.has(img.url));
+    if (!toDelete.length) return;
+    setIsBulkDeleting(true);
+    let deleted = 0;
+    for (const img of toDelete) {
+      try {
+        const fd = new FormData();
+        fd.append('user_pinecone_key', pineconeKey);
+        fd.append('user_cloudinary_url', cloudinarySecret);
+        fd.append('image_url', img.url);
+        fd.append('public_id', img.public_id);
+        const res = await fetch(`${API_BASE_URL}/api/delete-image`, { method: 'POST', body: fd });
+        if (res.ok) {
+          deleted++;
+          setImages(prev => prev.filter(i => i.url !== img.url));
+        }
+      } catch { /* continue on individual failure */ }
+    }
+    setSelectedUrls(new Set());
+    setSelectionMode(false);
+    setIsBulkDeleting(false);
+    setBulkDeleteConfirm(false);
+    showToast(`🗑️ Deleted ${deleted} image${deleted !== 1 ? 's' : ''}`);
+  };
+
+  const bulkDownload = async () => {
+    const toDownload = images.filter(img => selectedUrls.has(img.url));
+    if (!toDownload.length) return;
+    showToast(`⬇️ Downloading ${toDownload.length} image${toDownload.length !== 1 ? 's' : ''}…`);
+    for (const img of toDownload) {
+      try {
+        const res = await fetch(img.url);
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = (img.public_id || img.url).split('/').pop() || 'image.jpg';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(a.href);
+        await new Promise(r => setTimeout(r, 200));
+      } catch {
+        window.open(img.url, '_blank');
+      }
+    }
   };
 
   const confirmDeleteImage = async () => {
@@ -104,7 +184,16 @@ export function useExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecr
   };
 
   return {
-    state: { folders, selectedFolder, images, loadingFolders, loadingImages, loadingMore, nextCursor, hasMore, toast, deleteImgTarget, isDeletingImg, deleteFolderTarget, folderImageCount, isDeletingFolder, hasKeys },
-    actions: { loadImages, handleSelectFolder, confirmDeleteImage, requestDeleteFolder, confirmDeleteFolder, setDeleteImgTarget, setDeleteFolderTarget }
+    state: {
+      folders, selectedFolder, images, loadingFolders, loadingImages, loadingMore, nextCursor, hasMore, toast,
+      deleteImgTarget, isDeletingImg, deleteFolderTarget, folderImageCount, isDeletingFolder, hasKeys,
+      selectionMode, selectedUrls, isBulkDeleting, bulkDeleteConfirm,
+    },
+    actions: {
+      loadImages, handleSelectFolder, confirmDeleteImage, requestDeleteFolder, confirmDeleteFolder,
+      setDeleteImgTarget, setDeleteFolderTarget,
+      toggleSelectionMode, toggleImageSelect, selectAll, clearSelection,
+      bulkDelete, bulkDownload, setBulkDeleteConfirm,
+    }
   };
 }

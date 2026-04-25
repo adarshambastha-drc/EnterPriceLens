@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../../supabaseClient';
 
-export function useProfile({ session, onAvatarUpdate, logEvent }) {
+export function useProfile({ session, onAvatarUpdate, onNameUpdate, logEvent }) {
   const [displayName, setDisplayName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [msg, setMsg] = useState('');
@@ -45,6 +45,7 @@ export function useProfile({ session, onAvatarUpdate, logEvent }) {
       if (error) throw error;
       setSavedAvatarUrl(newAvatarUrl); setPendingFile(null); setAvatarPreview(null);
       onAvatarUpdate?.(newAvatarUrl);
+      onNameUpdate?.(displayName);
       logEvent('settings.profile_saved', { had_custom_avatar: !!pendingFile, display_name_length: displayName.length });
       setMsg('✅ Profile updated successfully!');
     } catch (err) { setMsg('❌ ' + err.message); }

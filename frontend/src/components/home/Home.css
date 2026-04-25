@@ -781,8 +781,17 @@ body { background: var(--bg); color: var(--ink); font-family: var(--font-ui); tr
   border-radius: var(--radius-md); padding: 28px 22px;
   box-shadow: 3px 3px 0 var(--shadow-soft);
   transition: transform 0.22s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.22s, background 0.35s, border-color 0.35s;
+  position: relative; overflow: hidden;
 }
-.tech-card:hover { transform: translate(-3px,-3px); box-shadow: 7px 7px 0 var(--shadow-hard); }
+.tech-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: var(--lime);
+  transform: scaleX(0); transform-origin: left;
+  transition: transform 0.25s cubic-bezier(0.34,1.56,0.64,1);
+}
+.tech-card:hover { transform: translate(-3px,-3px); box-shadow: 7px 7px 0 var(--shadow-hard); border-color: var(--lime-dim); background: var(--surface-2); }
+.tech-card:hover::before { transform: scaleX(1); }
 .tech-logos { display: flex; gap: 10px; align-items: center; height: 42px; margin-bottom: 18px; }
 .tech-logos img { width: 34px; height: 34px; object-fit: contain; }
 .text-logo {

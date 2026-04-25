@@ -10,7 +10,7 @@ import DangerTab from './components/DangerTab';
 // 👇 Keep your CSS completely untouched, just import it!
 import './Settings.css';
 
-export default function Settings({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret, onNavigate, onAvatarUpdate, onAccountDeleted }) {
+export default function Settings({ session, API_BASE_URL, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret, onNavigate, onAvatarUpdate, onNameUpdate, onAccountDeleted }) {
   const [activeTab, setActiveTab] = useState('profile');
   const { refreshPersonalKeys, clearPersonalKeys, hasPersonalKeys } = useGlobalDB();
   
@@ -44,7 +44,7 @@ export default function Settings({ session, API_BASE_URL, pineconeKey, setPineco
           ))}
         </div>
         <div className="settings-tab-content">
-          {activeTab === 'profile' && <ProfileTab session={session} onAvatarUpdate={onAvatarUpdate} logEvent={logEvent} />}
+          {activeTab === 'profile' && <ProfileTab session={session} onAvatarUpdate={onAvatarUpdate} onNameUpdate={onNameUpdate} logEvent={logEvent} />}
           {activeTab === 'config' && (
             <ConfigTab session={session} API_BASE_URL={API_BASE_URL} savedPineconeKey={pineconeKey} savedCloudinarySecret={cloudinarySecret} setPineconeKey={setPineconeKey} setCloudinarySecret={setCloudinarySecret} refreshPersonalKeys={refreshPersonalKeys} isPersonalMode={hasPersonalKeys} onNavigate={onNavigate} logEvent={logEvent} />
           )}

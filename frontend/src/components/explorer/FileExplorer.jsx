@@ -9,7 +9,7 @@ import ExplorerMain from './components/ExplorerMain';
 // 👇 Your absolutely untouched CSS file
 import './FileExplorer.css';
 
-export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecret }) {
+export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecret, setSelectedImageUrl }) {
   const { state, actions } = useExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecret });
 
   if (!session || !state.hasKeys) {
@@ -44,7 +44,7 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
           onDeleteRequest={actions.requestDeleteFolder} 
         />
         <main className="explorer-main">
-          <ExplorerMain state={state} actions={actions} />
+          <ExplorerMain state={state} actions={actions} setSelectedImageUrl={setSelectedImageUrl} />
         </main>
       </div>
     </div>

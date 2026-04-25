@@ -22,7 +22,7 @@ import SocialSection from './components/SocialSection';
 import Footer from './components/Footer';
 import HomeBlogModal from './components/HomeBlogModal';
 
-export default function Home({ onNavigate, session, savedAvatarUrl }) {
+export default function Home({ onNavigate, session, savedAvatarUrl, savedDisplayName }) {
   const [activeBlog, setActiveBlog] = useState(null);
   const [isNewUser, setIsNewUser] = useState(false);
 
@@ -50,7 +50,8 @@ export default function Home({ onNavigate, session, savedAvatarUrl }) {
   }, [session?.user?.id]);
 
   const greeting = getGreeting();
-  const displayName = session?.user?.user_metadata?.full_name?.split(' ')[0]
+  const displayName = savedDisplayName
+    || session?.user?.user_metadata?.full_name?.split(' ')[0]
     || session?.user?.email?.split('@')[0]
     || null;
 

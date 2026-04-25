@@ -35,6 +35,7 @@ function AppInner() {
   const [pineconeKey,      setPineconeKey]      = useState('');
   const [cloudinarySecret, setCloudinarySecret] = useState('');
   const [savedAvatarUrl,   setSavedAvatarUrl]   = useState('');
+  const [savedDisplayName, setSavedDisplayName] = useState('');
   const [isAdmin,          setIsAdmin]          = useState(false);
   const [selectedImageUrl, setSelectedImageUrl] = useState(null);
   const [zoomScale,        setZoomScale]        = useState(1);
@@ -58,8 +59,12 @@ function AppInner() {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       if (session?.user?.id) {
-        supabase.from('user_settings').select('avatar_url, is_admin').eq('user_id', session.user.id).single()
-          .then(({ data }) => { if (data?.avatar_url) setSavedAvatarUrl(data.avatar_url); setIsAdmin(!!data?.is_admin); });
+        supabase.from('user_settings').select('avatar_url, is_admin, display_name').eq('user_id', session.user.id).single()
+          .then(({ data }) => {
+            if (data?.avatar_url) setSavedAvatarUrl(data.avatar_url);
+            if (data?.display_name) setSavedDisplayName(data.display_name);
+            setIsAdmin(!!data?.is_admin);
+          });
       }
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
@@ -88,12 +93,12 @@ function AppInner() {
 
   return (
     <GlobalDBProvider session={session} setPineconeKey={setPineconeKey} setCloudinarySecret={setCloudinarySecret}>
-      <AppShell session={session} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} savedAvatarUrl={savedAvatarUrl} setSavedAvatarUrl={setSavedAvatarUrl} isAdmin={isAdmin} categories={categories} activeTab={activeTab} selectedImageUrl={selectedImageUrl} setSelectedImageUrl={setSelectedImageUrl} zoomScale={zoomScale} setZoomScale={setZoomScale} showLogin={showLogin} setShowLogin={setShowLogin} blogDdOpen={blogDdOpen} setBlogDdOpen={setBlogDdOpen} blogHighlightId={blogHighlightId} setBlogHighlightId={setBlogHighlightId} mobileMenuOpen={mobileMenuOpen} setMobileMenuOpen={setMobileMenuOpen} toast={toast} isMuted={isMuted} toggleMute={toggleMute} nav={nav} toggleTheme={toggleTheme} isDark={isDark} BLOG_PREVIEW={BLOG_PREVIEW} showToast={showToast} fetchCategories={fetchCategories} blogRef={blogRef} blogCloseRef={blogCloseRef} />
+      <AppShell session={session} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} savedAvatarUrl={savedAvatarUrl} setSavedAvatarUrl={setSavedAvatarUrl} savedDisplayName={savedDisplayName} setSavedDisplayName={setSavedDisplayName} isAdmin={isAdmin} categories={categories} activeTab={activeTab} selectedImageUrl={selectedImageUrl} setSelectedImageUrl={setSelectedImageUrl} zoomScale={zoomScale} setZoomScale={setZoomScale} showLogin={showLogin} setShowLogin={setShowLogin} blogDdOpen={blogDdOpen} setBlogDdOpen={setBlogDdOpen} blogHighlightId={blogHighlightId} setBlogHighlightId={setBlogHighlightId} mobileMenuOpen={mobileMenuOpen} setMobileMenuOpen={setMobileMenuOpen} toast={toast} isMuted={isMuted} toggleMute={toggleMute} nav={nav} toggleTheme={toggleTheme} isDark={isDark} BLOG_PREVIEW={BLOG_PREVIEW} showToast={showToast} fetchCategories={fetchCategories} blogRef={blogRef} blogCloseRef={blogCloseRef} />
     </GlobalDBProvider>
   );
 }
 
-function AppShell({ session, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret, savedAvatarUrl, setSavedAvatarUrl, isAdmin, categories, activeTab, selectedImageUrl, setSelectedImageUrl, zoomScale, setZoomScale, showLogin, setShowLogin, blogDdOpen, setBlogDdOpen, blogHighlightId, setBlogHighlightId, mobileMenuOpen, setMobileMenuOpen, toast, isMuted, toggleMute, nav, toggleTheme, isDark, BLOG_PREVIEW, showToast, fetchCategories, blogRef, blogCloseRef }) {
+function AppShell({ session, pineconeKey, setPineconeKey, cloudinarySecret, setCloudinarySecret, savedAvatarUrl, setSavedAvatarUrl, savedDisplayName, setSavedDisplayName, isAdmin, categories, activeTab, selectedImageUrl, setSelectedImageUrl, zoomScale, setZoomScale, showLogin, setShowLogin, blogDdOpen, setBlogDdOpen, blogHighlightId, setBlogHighlightId, mobileMenuOpen, setMobileMenuOpen, toast, isMuted, toggleMute, nav, toggleTheme, isDark, BLOG_PREVIEW, showToast, fetchCategories, blogRef, blogCloseRef }) {
   const { hasPersonalKeys, keysLoaded, personalPinecone, personalCloudinary } = useGlobalDB();
 
   useEffect(() => {
@@ -113,13 +118,13 @@ function AppShell({ session, pineconeKey, setPineconeKey, cloudinarySecret, setC
       <Navbar session={session} nav={nav} activeTab={activeTab} toggleTheme={toggleTheme} isDark={isDark} savedAvatarUrl={savedAvatarUrl} setShowLogin={setShowLogin} showFiles={!!(session && hasPersonalKeys)} isAdmin={isAdmin} showToast={showToast} setPineconeKey={setPineconeKey} setCloudinarySecret={setCloudinarySecret} mobileMenuOpen={mobileMenuOpen} setMobileMenuOpen={setMobileMenuOpen} blogDdOpen={blogDdOpen} setBlogDdOpen={setBlogDdOpen} BLOG_PREVIEW={BLOG_PREVIEW} blogRef={blogRef} blogCloseRef={blogCloseRef} />
 
       <main className="app-main">
-        {activeTab === 'home'     && <Home     onNavigate={nav} session={session} savedAvatarUrl={savedAvatarUrl} />}
+        {activeTab === 'home'     && <Home     onNavigate={nav} session={session} savedAvatarUrl={savedAvatarUrl} savedDisplayName={savedDisplayName} />}
         {activeTab === 'search'   && <Search   API_BASE_URL={API_BASE_URL} pineconeKey={effectivePinecone} cloudinarySecret={effectiveCloudinary} setSelectedImageUrl={setSelectedImageUrl} session={session} />}
         {activeTab === 'upload'   && <Upload   API_BASE_URL={API_BASE_URL} pineconeKey={effectivePinecone} cloudinarySecret={effectiveCloudinary} categories={categories} fetchCategories={() => fetchCategories(effectiveCloudinary)} session={session} />}
         {activeTab === 'blog'     && <Blog     onNavigate={nav} highlightId={blogHighlightId} onHighlightConsumed={() => setBlogHighlightId(null)} />}
         {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
-        {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={effectivePinecone} cloudinarySecret={effectiveCloudinary} />}
-        {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} onAvatarUpdate={setSavedAvatarUrl} onAccountDeleted={() => { setSavedAvatarUrl(''); setPineconeKey(''); setCloudinarySecret(''); nav('home'); }} />}
+        {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={effectivePinecone} cloudinarySecret={effectiveCloudinary} setSelectedImageUrl={setSelectedImageUrl} />}
+        {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} onAvatarUpdate={setSavedAvatarUrl} onNameUpdate={setSavedDisplayName} onAccountDeleted={() => { setSavedAvatarUrl(''); setSavedDisplayName(''); setPineconeKey(''); setCloudinarySecret(''); nav('home'); }} />}
         {activeTab === 'admin'    && session && isAdmin && <AdminPage session={session} />}
       </main>
 

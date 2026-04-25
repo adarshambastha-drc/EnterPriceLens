@@ -20,7 +20,7 @@ function CapabilitiesSection() {
             <span className="cap-tag">✅ Live Now</span>
             <div className="cap-icon">🦾</div>
             <h3>Face Recognition</h3>
-            <p>Production-grade identity search using <strong>SCRFD-10GF + ArcFace-R100 + AdaFace IR-50</strong>. Multi-scale detection at 1280px, 1024-D fused vectors — finds the same person across thousands of images.</p>
+            <p>Production-grade identity search using <strong>SCRFD-10GF + ArcFace-R100 + AdaFace IR-50</strong>. 512-D per model stored in split Pinecone indexes, score-fused (0.6×ArcFace + 0.4×AdaFace) at query time — finds the same person across thousands of images.</p>
           </div>
         </div>
       </div>

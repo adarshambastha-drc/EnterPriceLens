@@ -18,7 +18,7 @@ function HeroSection({ session, isNewUser, greeting, displayName, avatarUrl, onN
             precision in reverse image search.
           </p>
           <div className="hero-stats reveal-child" style={{ '--d': '330ms' }}>
-            <div className="stat-pill"><span className="stat-num">1024-D</span><span className="stat-label">Face Vectors</span></div>
+            <div className="stat-pill"><span className="stat-num">512-D</span><span className="stat-label">Face Vectors</span></div>
             <div className="stat-pill"><span className="stat-num">1536-D</span><span className="stat-label">Object Vectors</span></div>
             <div className="stat-pill"><span className="stat-num">&lt;10ms</span><span className="stat-label">Query Time</span></div>
             <div className="stat-pill"><span className="stat-num">2 Lanes</span><span className="stat-label">Architecture</span></div>
