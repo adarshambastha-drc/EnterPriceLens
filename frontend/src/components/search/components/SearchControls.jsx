@@ -1,9 +1,18 @@
 // src/features/search/components/SearchControls.jsx
 import React, { useRef, useState } from 'react';
+import CameraModal from './CameraModal';
 
 export default function SearchControls({ state, actions, session, logEvent, setShowFaceWarn }) {
   const [isDrag, setIsDrag] = useState(false);
+  const [showCamera, setShowCamera] = useState(false);
   const inputRef = useRef(null);
+
+  const handleCameraCapture = (file, previewUrl) => {
+    actions.setQueryFile(file);
+    actions.setQueryPreview(previewUrl);
+    actions.resetState();
+    logEvent('search.camera_captured', { filename: file.name });
+  };
 
   const handleFile = (file) => {
     if (!file?.type.startsWith('image/')) return;
@@ -26,6 +35,13 @@ export default function SearchControls({ state, actions, session, logEvent, setS
 
   return (
     <aside className="page-sidebar">
+      {showCamera && (
+        <CameraModal
+          onCapture={handleCameraCapture}
+          onClose={() => setShowCamera(false)}
+        />
+      )}
+
       <div className="glass-card search-control-card">
         <span className="section-eyebrow">// smart search</span>
         <h2 className="section-h2">Query <span>Image</span></h2>
@@ -57,6 +73,14 @@ export default function SearchControls({ state, actions, session, logEvent, setS
           )}
           <input type="file" ref={inputRef} style={{display:'none'}} onChange={e => handleFile(e.target.files?.[0])} accept="image/*" />
         </div>
+
+        <button className="camera-pick-btn" onClick={() => setShowCamera(true)} type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ flexShrink: 0 }}>
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+            <circle cx="12" cy="13" r="4"/>
+          </svg>
+          Use Camera
+        </button>
 
         {session && (
           <button className="drive-pick-btn" onClick={actions.handleDrivePick} disabled={state.driveLoading} type="button">
