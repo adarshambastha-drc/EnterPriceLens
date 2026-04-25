@@ -19,19 +19,13 @@ function FeaturedBlogsSection({ onNavigate, setActiveBlog, ALL_BLOGS }) {
         </div>
       </div>
 
-      {/* Simplified grid - no reveal classes */}
-      <div className="blog-grid" style={{ opacity: 1, transform: 'none' }}>
+      <div className="blog-grid">
         {FEATURED_BLOGS.map((b, i) => (
           <div
             className="blog-card"
             key={b.id}
             onClick={() => { snd.click(); setActiveBlog(ALL_BLOGS.find(p => p.id === b.id)); }}
             onMouseEnter={() => snd.blogHov()}
-            style={{
-              opacity: 1,
-              transform: 'none',
-              boxShadow: '3px 3px 0 var(--shadow-soft)'
-            }}
           >
             <div className="blog-thumb" style={{ background: b.thumbBg }}>{b.emoji}</div>
             <div className="blog-body">

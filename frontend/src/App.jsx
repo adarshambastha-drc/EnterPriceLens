@@ -69,8 +69,18 @@ function AppInner() {
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
-      if (event === 'SIGNED_IN' && s) { snd.login(); showToast(`👋 Welcome back, ${s.user.user_metadata?.full_name?.split(' ')[0] || 'there'}!`, 'welcome'); }
-      if (event === 'SIGNED_OUT') { setPineconeKey(''); setCloudinarySecret(''); }
+      if (event === 'SIGNED_IN' && s) {
+        snd.login();
+        showToast(`👋 Welcome back, ${s.user.user_metadata?.full_name?.split(' ')[0] || 'there'}!`, 'welcome');
+        // Fetch saved profile (display_name, avatar) so Home shows the correct name immediately
+        supabase.from('user_settings').select('avatar_url, is_admin, display_name').eq('user_id', s.user.id).single()
+          .then(({ data }) => {
+            if (data?.avatar_url)    setSavedAvatarUrl(data.avatar_url);
+            if (data?.display_name) setSavedDisplayName(data.display_name);
+            setIsAdmin(!!data?.is_admin);
+          });
+      }
+      if (event === 'SIGNED_OUT') { setPineconeKey(''); setCloudinarySecret(''); setSavedDisplayName(''); setSavedAvatarUrl(''); setIsAdmin(false); }
     });
     return () => subscription.unsubscribe();
   }, []);

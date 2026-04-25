@@ -17,23 +17,26 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
   }
 
   return (
-    <div className="explorer-page page-fade">
+    <>
+      {/* Modals live OUTSIDE the page-fade div so position:fixed is never trapped
+          by the animation's transform stacking context */}
+      <DeleteImageModal
+        target={state.deleteImgTarget}
+        isDeleting={state.isDeletingImg}
+        onConfirm={actions.confirmDeleteImage}
+        onCancel={() => actions.setDeleteImgTarget(null)}
+      />
+
+      <DeleteFolderModal
+        target={state.deleteFolderTarget}
+        count={state.folderImageCount}
+        isDeleting={state.isDeletingFolder}
+        onConfirm={actions.confirmDeleteFolder}
+        onCancel={() => actions.setDeleteFolderTarget(null)}
+      />
+
+      <div className="explorer-page page-fade">
       {state.toast && <div className={`explorer-toast ${state.toast.type}`}>{state.toast.msg}</div>}
-
-      <DeleteImageModal 
-        target={state.deleteImgTarget} 
-        isDeleting={state.isDeletingImg} 
-        onConfirm={actions.confirmDeleteImage} 
-        onCancel={() => actions.setDeleteImgTarget(null)} 
-      />
-
-      <DeleteFolderModal 
-        target={state.deleteFolderTarget} 
-        count={state.folderImageCount} 
-        isDeleting={state.isDeletingFolder} 
-        onConfirm={actions.confirmDeleteFolder} 
-        onCancel={() => actions.setDeleteFolderTarget(null)} 
-      />
 
       <div className="explorer-layout">
         <ExplorerSidebar 
@@ -47,6 +50,7 @@ export default function FileExplorer({ session, API_BASE_URL, pineconeKey, cloud
           <ExplorerMain state={state} actions={actions} setSelectedImageUrl={setSelectedImageUrl} />
         </main>
       </div>
-    </div>
+      </div>
+    </>
   );
 }
