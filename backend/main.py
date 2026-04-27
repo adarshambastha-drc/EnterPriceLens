@@ -1,104 +1,80 @@
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from typing import List
-from PIL import Image
+import asyncio
 import os
-import shutil
-import uuid
-import re
-import inflect  # <-- NEW: Import inflect
+from contextlib import asynccontextmanager
 
-from src.models import AIModelManager
-from src.cloud_db import CloudDB
+# CPU thread tuning — must happen BEFORE torch/onnxruntime import.
+# HF free tier = 2 vCPU; we want to use both but not oversubscribe.
+os.environ.setdefault("OMP_NUM_THREADS", "2")
+os.environ.setdefault("MKL_NUM_THREADS", "2")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
-app = FastAPI()
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from src.core.config import MAX_CONCURRENT_INFERENCES, USE_ASYNC_UPLOADS
+from src.core.logging import log, init_logging_session, close_logging_session
+from src.api import danger, explorer, search, system, upload
+from src.api import people# Phase 3
+from src.api import jobs as jobs_api  # explicit alias
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await init_logging_session()
+    log("INFO", "server.startup", message="Loading AI models...")
+
+    from src.services.ai_manager import AIModelManager
+
+    loop = asyncio.get_event_loop()
+    app.state.ai = await loop.run_in_executor(None, AIModelManager)
+
+    # Split semaphores: face detection and object embedding can overlap
+    # without fighting for the same CPU cores.
+    app.state.ai_semaphore = asyncio.Semaphore(MAX_CONCURRENT_INFERENCES)
+    app.state.face_semaphore = asyncio.Semaphore(MAX_CONCURRENT_INFERENCES)
+    app.state.object_semaphore = asyncio.Semaphore(MAX_CONCURRENT_INFERENCES)
+
+    # Phase 3: start background job worker if async uploads are enabled
+    worker_task = None
+    if USE_ASYNC_UPLOADS:
+        from src.services.jobs import run_worker
+        worker_task = asyncio.create_task(run_worker(app.state))
+        log("INFO", "server.worker_started", message="Async upload worker running")
+
+    log("INFO", "server.ready", message="All models loaded. API ready.")
+    yield
+
+    # Graceful shutdown
+    if worker_task:
+        worker_task.cancel()
+        try:
+            await worker_task
+        except asyncio.CancelledError:
+            pass
+
+    log("INFO", "server.shutdown", message="API shutting down.")
+    await close_logging_session()
+
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], 
+    allow_origins=["https://photofinderv2.vercel.app"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-print("Loading AI Models and Cloud DB...")
-ai = AIModelManager()
-db = CloudDB()
-# Initialize the inflect engine
-p = inflect.engine() 
-print("Ready!")
-
 os.makedirs("temp_uploads", exist_ok=True)
 
-# --- NEW: Standardization Function ---
-def standardize_category_name(name: str) -> str:
-    """Converts ' Cows ', 'COWS', or 'cow' all into 'cow'."""
-    # 1. Lowercase and strip accidental edge spaces
-    clean_name = name.strip().lower()
-    
-    # 2. Replace inner spaces with underscores (e.g., 'sports cars' -> 'sports_cars')
-    clean_name = re.sub(r'\s+', '_', clean_name)
-    
-    # 3. Remove weird special characters just in case (keep only letters, numbers, underscores)
-    clean_name = re.sub(r'[^\w\s]', '', clean_name)
-    
-    # 4. Convert plural to singular (if it's already singular, it returns False, so we keep the clean_name)
-    singular_name = p.singular_noun(clean_name)
-    if singular_name:
-        return singular_name
-        
-    return clean_name
-# -------------------------------------
+# Existing routers
+app.include_router(system.router)
+app.include_router(upload.router)
+app.include_router(search.router)
+app.include_router(explorer.router)
+app.include_router(danger.router)
 
-@app.post("/api/upload")
-async def upload_new_images(files: List[UploadFile] = File(...), folder_name: str = Form(...)):
-    """Handles bulk uploading of multiple images at once."""
-    uploaded_urls = []
-    
-    # Clean the folder name before doing anything else!
-    standardized_folder = standardize_category_name(folder_name)
-    
-    try:
-        for file in files:
-            temp_path = f"temp_uploads/{file.filename}"
-            with open(temp_path, "wb") as buffer:
-                shutil.copyfileobj(file.file, buffer)
-                
-            # Upload to Cloudinary using the perfectly clean folder name
-            image_url = db.upload_image(temp_path, standardized_folder)
-            
-            img = Image.open(temp_path).convert('RGB')
-            vector = ai.encode_image(img)
-            
-            image_id = str(uuid.uuid4())
-            db.add_vector(vector, image_url, image_id)
-            
-            os.remove(temp_path)
-            uploaded_urls.append(image_url)
-            
-        # Return the standardized name so the frontend knows what was actually saved
-        return {
-            "message": f"Successfully added {len(files)} images to category '{standardized_folder}'!", 
-            "urls": uploaded_urls
-        }
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-# ... (Your /api/search endpoint stays exactly the same) ...
-@app.post("/api/search")
-async def search_database(file: UploadFile = File(...)):
-    try:
-        temp_path = f"temp_uploads/query_{file.filename}"
-        with open(temp_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-            
-        img = Image.open(temp_path).convert('RGB')
-        vector = ai.encode_image(img)
-        
-        results = db.search(vector, top_k=10)
-        os.remove(temp_path)
-        
-        return {"results": results}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+# Phase 3 routers
+app.include_router(people.router)
+app.include_router(jobs_api.router)
