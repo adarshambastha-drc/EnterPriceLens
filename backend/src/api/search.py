@@ -5,19 +5,19 @@ import traceback
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, Depends
 
-from src.core.config import (
+from photofinderv2.backend.src.core.config import (
     DEFAULT_PINECONE_KEY, IDX_FACES, IDX_OBJECTS,
     IDX_FACES_ARCFACE, IDX_FACES_ADAFACE,
     USE_SPLIT_FACE_INDEXES, USE_CLUSTER_AWARE_SEARCH,
 )
-from src.core.security import get_verified_keys
-from src.services.db_client import (
+from photofinderv2.backend.src.core.security import get_verified_keys
+from photofinderv2.backend.src.services.db_client import (
     merge_face_results, merge_object_results,
     pinecone_pool, search_faces, search_faces_split, search_objects,
     ensure_indexes,
 )
-from src.core.logging import log
-from src.common.utils import face_ui_score, get_ip, is_default_key, to_list
+from photofinderv2.backend.src.core.logging import log
+from photofinderv2.backend.src.common.utils import face_ui_score, get_ip, is_default_key, to_list
 
 router = APIRouter()
 
@@ -136,7 +136,7 @@ async def _query_face_split(fv, idx_arcface, idx_adaface, pc=None, cluster_uid=N
         if d.get("fused_score", 0.0) >= CLUSTER_EXPAND_MIN_SCORE
     }
     if USE_CLUSTER_AWARE_SEARCH and high_confidence and pc is not None and cluster_uid:
-        from src.services.clustering import search_cluster_aware
+        from photofinderv2.backend.src.services.clustering import search_cluster_aware
         image_map = await search_cluster_aware(pc, high_confidence, cluster_uid)
 
     return _format_face_group(fv, image_map, scoring="fused")

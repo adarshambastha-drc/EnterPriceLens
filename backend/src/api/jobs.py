@@ -8,10 +8,10 @@ This is the API router. The job queue worker lives in src/services/jobs.py.
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from src.core.security import get_verified_keys
-from src.core.logging import log
-from src.services.jobs import get_job_status
-from src.common.utils import get_ip
+from photofinderv2.backend.src.core.security import get_verified_keys
+from photofinderv2.backend.src.core.logging import log
+from photofinderv2.backend.src.services.jobs import get_job_status
+from photofinderv2.backend.src.common.utils import get_ip
 
 router = APIRouter()
 

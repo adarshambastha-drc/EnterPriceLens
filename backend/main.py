@@ -2,6 +2,8 @@ import asyncio
 import os
 from contextlib import asynccontextmanager
 
+from photofinderv2.backend.src.api import danger, explorer, search, system
+
 # CPU thread tuning — must happen BEFORE torch/onnxruntime import.
 # HF free tier = 2 vCPU; we want to use both but not oversubscribe.
 os.environ.setdefault("OMP_NUM_THREADS", "2")
@@ -11,11 +13,11 @@ os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.core.config import MAX_CONCURRENT_INFERENCES, USE_ASYNC_UPLOADS
-from src.core.logging import log, init_logging_session, close_logging_session
-from src.api import danger, explorer, search, system, upload
-from src.api import people# Phase 3
-from src.api import jobs as jobs_api  # explicit alias
+from photofinderv2.backend.src.core.config import MAX_CONCURRENT_INFERENCES, USE_ASYNC_UPLOADS
+from photofinderv2.backend.src.core.logging import log, init_logging_session, close_logging_session
+from photofinderv2.backend.src.api import upload
+from photofinderv2.backend.src.api import people# Phase 3
+from photofinderv2.backend.src.api import jobs as jobs_api  # explicit alias
 
 
 @asynccontextmanager
@@ -23,7 +25,7 @@ async def lifespan(app: FastAPI):
     await init_logging_session()
     log("INFO", "server.startup", message="Loading AI models...")
 
-    from src.services.ai_manager import AIModelManager
+    from photofinderv2.backend.src.services.ai_manager import AIModelManager
 
     loop = asyncio.get_event_loop()
     app.state.ai = await loop.run_in_executor(None, AIModelManager)
@@ -37,7 +39,7 @@ async def lifespan(app: FastAPI):
     # Phase 3: start background job worker if async uploads are enabled
     worker_task = None
     if USE_ASYNC_UPLOADS:
-        from src.services.jobs import run_worker
+        from photofinderv2.backend.src.services.jobs import run_worker
         worker_task = asyncio.create_task(run_worker(app.state))
         log("INFO", "server.worker_started", message="Async upload worker running")
 

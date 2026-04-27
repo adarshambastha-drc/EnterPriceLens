@@ -2,18 +2,18 @@ import asyncio
 
 from fastapi import APIRouter, Form, HTTPException, Request, Depends
 
-from src.core.config import (
+from photofinderv2.backend.src.core.config import (
     DEFAULT_PINECONE_KEY, IDX_FACES, IDX_OBJECTS,
     IDX_FACES_ARCFACE, IDX_FACES_ADAFACE,
     USE_SPLIT_FACE_INDEXES,
 )
-from src.core.security import get_verified_keys
-from src.services.db_client import (
+from photofinderv2.backend.src.core.security import get_verified_keys
+from photofinderv2.backend.src.services.db_client import (
     cld_delete_folder_resources, cld_delete_resource, cld_list_folder_images,
     cld_remove_folder, cld_root_folders, pinecone_pool,
 )
-from src.core.logging import log, warn
-from src.common.utils import cld_thumb_url, get_ip, url_to_public_id
+from photofinderv2.backend.src.core.logging import log, warn
+from photofinderv2.backend.src.common.utils import cld_thumb_url, get_ip, url_to_public_id
 
 router = APIRouter()
 

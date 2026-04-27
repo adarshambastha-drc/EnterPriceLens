@@ -48,7 +48,7 @@ def cosine(a: np.ndarray, b: np.ndarray) -> float:
 
 def compute_pair_scores():
     """Returns list of (fused_score, arcface_score, adaface_score, is_positive)."""
-    from src.services.ai_manager import AIModelManager
+    from photofinderv2.backend.src.services.ai_manager import AIModelManager
     print("Loading models...")
     ai = AIModelManager()
 

@@ -1,7 +1,7 @@
 import asyncio
 import json
 
-from src.core.config import SUPABASE_URL, SUPABASE_SERVICE_KEY
+from photofinderv2.backend.src.core.config import SUPABASE_URL, SUPABASE_SERVICE_KEY
 
 _http_session = None
 

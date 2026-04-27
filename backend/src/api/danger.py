@@ -3,19 +3,19 @@ import time
 
 from fastapi import APIRouter, Form, HTTPException, Request, Depends
 
-from src.core.config import (
+from photofinderv2.backend.src.core.config import (
     DEFAULT_CLOUDINARY_URL, DEFAULT_PINECONE_KEY,
     IDX_FACES, IDX_OBJECTS,
     IDX_FACES_ARCFACE, IDX_FACES_ADAFACE,
     USE_SPLIT_FACE_INDEXES,
 )
-from src.core.security import get_verified_keys
-from src.services.db_client import (
+from photofinderv2.backend.src.core.security import get_verified_keys
+from photofinderv2.backend.src.services.db_client import (
     cld_delete_all_paginated, cld_remove_folder, cld_root_folders,
     delete_and_recreate_indexes, pinecone_pool,
 )
-from src.core.logging import log, warn
-from src.common.utils import get_ip, is_default_key
+from photofinderv2.backend.src.core.logging import log, warn
+from photofinderv2.backend.src.common.utils import get_ip, is_default_key
 
 router = APIRouter()
 

@@ -15,7 +15,7 @@ jobs:
       - name: Ping health endpoint
         run: |
           curl -sf --max-time 90 \
-            https://YOUR-USERNAME-YOUR-SPACE.hf.space/api/health \
+            https://huggingface.co/spaces/AdarshDRC/visual-search-api/health \
             || echo "Ping failed (may be cold-starting)"
 
       - name: Warmup ping
@@ -24,4 +24,4 @@ jobs:
           # Gives the container time to load all models.
           sleep 60
           curl -sf --max-time 30 \
-            https://YOUR-USERNAME-YOUR-SPACE.hf.space/api/health
+            https://huggingface.co/spaces/AdarshDRC/visual-search-api/health

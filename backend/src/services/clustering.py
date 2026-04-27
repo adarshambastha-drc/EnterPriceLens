@@ -31,7 +31,7 @@ from typing import Optional
 import aiohttp
 import numpy as np
 
-from src.core.config import (
+from photofinderv2.backend.src.core.config import (
     IDX_FACES_ARCFACE,
     SUPABASE_URL, SUPABASE_SERVICE_KEY,
     CLUSTER_MIN_SAMPLES, CLUSTER_MIN_CLUSTER_SIZE, CLUSTER_EPSILON,

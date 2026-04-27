@@ -6,16 +6,16 @@ from typing import List
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile, Depends
 
-from src.core.config import (
+from photofinderv2.backend.src.core.config import (
     IDX_FACES, IDX_OBJECTS,
     IDX_FACES_ARCFACE, IDX_FACES_ADAFACE,
     MAX_FILES_PER_UPLOAD, USE_SPLIT_FACE_INDEXES,
     USE_ASYNC_UPLOADS, CLUSTER_AUTO_TRIGGER_EVERY,
 )
-from src.core.security import get_verified_keys
-from src.services.db_client import cld_upload, pinecone_pool, ensure_indexes
-from src.core.logging import log
-from src.common.utils import get_ip, standardize_category_name, to_list
+from photofinderv2.backend.src.core.security import get_verified_keys
+from photofinderv2.backend.src.services.db_client import cld_upload, pinecone_pool, ensure_indexes
+from photofinderv2.backend.src.core.logging import log
+from photofinderv2.backend.src.common.utils import get_ip, standardize_category_name, to_list
 
 router = APIRouter()
 
@@ -180,7 +180,7 @@ async def upload_images(
 
     # ── Async mode: enqueue job, return immediately ──────────────
     if async_mode and USE_ASYNC_UPLOADS:
-        from src.services.jobs import create_job
+        from photofinderv2.backend.src.services.jobs import create_job
 
         files_data = []
         for f in files:
@@ -281,7 +281,7 @@ async def _log_sync_upload(user_id: str, folder: str, summary: dict) -> None:
     Sync uploads skip the job queue; without this the table stays empty and
     makes it impossible to audit what was indexed."""
     import json
-    from src.services.jobs import _supa_insert
+    from photofinderv2.backend.src.services.jobs import _supa_insert
     row = {
         "job_id": uuid.uuid4().hex,
         "user_id": user_id,
@@ -304,8 +304,8 @@ async def _log_sync_upload(user_id: str, folder: str, summary: dict) -> None:
 async def _maybe_trigger_clustering(pc, user_id: str, pinecone_key: str) -> None:
     """Background auto-cluster trigger when CLUSTER_AUTO_TRIGGER_EVERY crossed."""
     try:
-        from src.services.cache import cache
-        from src.services.clustering import run_clustering
+        from photofinderv2.backend.src.services.cache import cache
+        from photofinderv2.backend.src.services.clustering import run_clustering
         import hashlib
 
         uid = hashlib.sha256(pinecone_key.encode()).hexdigest()[:16]

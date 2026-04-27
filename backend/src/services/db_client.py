@@ -6,7 +6,7 @@ import cloudinary.uploader
 import cloudinary.api
 from pinecone import Pinecone, ServerlessSpec
 
-from src.core.config import (
+from photofinderv2.backend.src.core.config import (
     IDX_FACES, IDX_OBJECTS,
     IDX_FACES_ARCFACE, IDX_FACES_ADAFACE,
     USE_SPLIT_FACE_INDEXES,

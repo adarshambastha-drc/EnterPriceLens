@@ -4,11 +4,11 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Form, HTTPException, Request, Depends
 
-from src.core.config import DEFAULT_PINECONE_KEY
-from src.core.security import get_verified_keys
-from src.services.db_client import cld_ping, ensure_indexes, pinecone_pool
-from src.core.logging import log
-from src.common.utils import get_ip, is_default_key
+from photofinderv2.backend.src.core.config import DEFAULT_PINECONE_KEY
+from photofinderv2.backend.src.core.security import get_verified_keys
+from photofinderv2.backend.src.services.db_client import cld_ping, ensure_indexes, pinecone_pool
+from photofinderv2.backend.src.core.logging import log
+from photofinderv2.backend.src.common.utils import get_ip, is_default_key
 
 router = APIRouter()
 

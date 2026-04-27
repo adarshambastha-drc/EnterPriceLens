@@ -16,17 +16,17 @@ import hashlib
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
-from src.core.config import USE_CLUSTER_AWARE_SEARCH
-from src.core.security import get_verified_keys
-from src.core.logging import log
-from src.services.clustering import (
+from photofinderv2.backend.src.core.config import USE_CLUSTER_AWARE_SEARCH
+from photofinderv2.backend.src.core.security import get_verified_keys
+from photofinderv2.backend.src.core.logging import log
+from photofinderv2.backend.src.services.clustering import (
     get_people,
     get_person_images,
     rename_cluster,
     run_clustering,
 )
-from src.services.db_client import pinecone_pool, ensure_indexes
-from src.common.utils import get_ip
+from photofinderv2.backend.src.services.db_client import pinecone_pool, ensure_indexes
+from photofinderv2.backend.src.common.utils import get_ip
 
 import asyncio
 

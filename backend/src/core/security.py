@@ -1,6 +1,6 @@
 from fastapi import Form, HTTPException
-from src.core.config import DEFAULT_PINECONE_KEY, DEFAULT_CLOUDINARY_URL
-from src.common.utils import get_cloudinary_creds
+from photofinderv2.backend.src.core.config import DEFAULT_PINECONE_KEY, DEFAULT_CLOUDINARY_URL
+from photofinderv2.backend.src.common.utils import get_cloudinary_creds
 
 def get_verified_keys(
     user_pinecone_key: str = Form(""),

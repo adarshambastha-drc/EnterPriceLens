@@ -23,7 +23,7 @@ from ultralytics import YOLO
 import insightface  # noqa: F401
 from insightface.app import FaceAnalysis
 
-from src.core.config import (
+from photofinderv2.backend.src.core.config import (
     MAX_IMAGE_SIZE, MAX_CROPS, YOLO_PERSON_CLASS_ID,
     YOLO_MIN_CROP_PX, YOLO_CONF_THRESHOLD,
     DET_SIZE_PRIMARY, IOU_DEDUP_THRESHOLD,
@@ -196,7 +196,7 @@ class AIModelManager:
         self.onnx_vision = None
         if USE_ONNX_VISION:
             try:
-                from src.services.onnx_models import ONNXVisionStack
+                from photofinderv2.backend.src.services.onnx_models import ONNXVisionStack
                 self.onnx_vision = ONNXVisionStack(
                     ONNX_MODELS_DIR, use_int8=bool(ONNX_USE_INT8)
                 )

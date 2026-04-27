@@ -9,11 +9,11 @@ from typing import Any, Optional
 
 import aiohttp
 
-from src.core.config import (
+from photofinderv2.backend.src.core.config import (
     SUPABASE_URL, SUPABASE_SERVICE_KEY,
     USE_ASYNC_UPLOADS,
 )
-from src.services.cache import cache
+from photofinderv2.backend.src.services.cache import cache
 
 QUEUE_KEY = "upload_jobs_queue"
 JOB_TTL = 86400  # 24 h
@@ -218,8 +218,8 @@ async def run_worker(app_state) -> None:
 
 
 async def _execute_upload_job(job_id: str, payload: dict, app_state) -> None:
-    from src.services.db_client import pinecone_pool, ensure_indexes
-    from src.api.upload import _process_one_file, _batch_upsert_all
+    from photofinderv2.backend.src.services.db_client import pinecone_pool, ensure_indexes
+    from photofinderv2.backend.src.api.upload import _process_one_file, _batch_upsert_all
 
     files_data: list[dict] = payload.get("files_data", [])
     folder: str = payload.get("folder", "uncategorized")
