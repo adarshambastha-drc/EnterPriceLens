@@ -11,16 +11,20 @@ export default function SearchControls({ state, actions, session, logEvent, setS
     if (Array.isArray(files)) {
       // Multi-photo face search: 3 angles merged
       logEvent('search.camera_captured_multi', { count: files.length });
-      // Store all 3 files and trigger merged search
+
+      // Reset search state BEFORE setting new files
+      actions.resetState();
+
+      // Store all 3 files and auto-enable facial recognition
       actions.setMultiCameraFiles(files);
       actions.setQueryPreview(previewUrls[0]); // Show first preview in sidebar
-      actions.resetState();
+      actions.setDetectFaces(true); // Auto-enable facial recognition for multi-angle
       // Will search all 3 on handleSearch
     } else {
       // Single photo (backward compat)
+      actions.resetState();
       actions.setQueryFile(files);
       actions.setQueryPreview(previewUrls);
-      actions.resetState();
       logEvent('search.camera_captured', { filename: files.name });
     }
   };
