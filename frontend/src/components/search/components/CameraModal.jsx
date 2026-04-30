@@ -237,7 +237,7 @@ export default function CameraModal({ onCapture, onClose }) {
       }
     };
 
-    startDetection(videoRef.current, handleFrameResult);
+    startDetection(videoRef.current, handleFrameResult, cameraPhase);
 
     return () => {
       if (countdownInterval) {

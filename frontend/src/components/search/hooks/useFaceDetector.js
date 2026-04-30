@@ -84,7 +84,7 @@ export function useFaceDetector() {
     return Math.sqrt(stdX ** 2 + stdY ** 2) < 6;
   }, []);
 
-  const detectFace = useCallback(async (videoEl) => {
+  const detectFace = useCallback(async (videoEl, currentPhase = 0) => {
     if (!videoEl || videoEl.videoWidth === 0 || videoEl.videoHeight === 0 || !window.faceapi) {
       return null;
     }
@@ -102,7 +102,7 @@ export function useFaceDetector() {
           sizeOk: false,
           stable: false,
           yaw: null,
-          feedback: 'Face not detected — position yourself in the oval',
+          feedback: '📍 Position your face in the oval',
         };
       }
 
@@ -123,16 +123,41 @@ export function useFaceDetector() {
       const stable = computeStability(cx, cy);
 
       let feedback = '';
-      if (!sizeOk) {
-        feedback = 'Move closer to the camera';
-      } else if (!centered) {
-        feedback = 'Move your face to the center';
-      } else if (!stable) {
-        feedback = 'Hold still...';
-      } else if (yaw === 'left') {
-        feedback = 'Continue turning left';
-      } else if (yaw === 'right') {
-        feedback = 'Continue turning right';
+
+      // Phase-specific instructions
+      if (currentPhase === 0) {
+        // Front face phase
+        if (!sizeOk) {
+          feedback = '📏 Move closer to the camera';
+        } else if (!centered) {
+          feedback = '🎯 Move your face to center';
+        } else if (!stable) {
+          feedback = '✋ Hold still — capturing in 2s...';
+        } else {
+          feedback = '✅ Perfect! Capturing...';
+        }
+      } else if (currentPhase === 1) {
+        // Left turn phase
+        if (!sizeOk) {
+          feedback = '📏 Move closer to the camera';
+        } else if (yaw !== 'left') {
+          feedback = '⬅️ Turn your face to the LEFT';
+        } else if (!stable) {
+          feedback = '✋ Hold still — capturing...';
+        } else {
+          feedback = '✅ Perfect! Capturing...';
+        }
+      } else if (currentPhase === 2) {
+        // Right turn phase
+        if (!sizeOk) {
+          feedback = '📏 Move closer to the camera';
+        } else if (yaw !== 'right') {
+          feedback = '➡️ Turn your face to the RIGHT';
+        } else if (!stable) {
+          feedback = '✋ Hold still — capturing...';
+        } else {
+          feedback = '✅ Perfect! Capturing...';
+        }
       }
 
       return {
@@ -151,7 +176,7 @@ export function useFaceDetector() {
     }
   }, [computeYaw, computeStability]);
 
-  const startDetection = useCallback((videoEl, onFrame) => {
+  const startDetection = useCallback((videoEl, onFrame, currentPhase = 0) => {
     if (!modelsLoaded) return;
 
     const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
@@ -165,13 +190,10 @@ export function useFaceDetector() {
 
     const loop = async () => {
       if (frameCount % detectionInterval === 0) {
-        const result = await detectFace(videoEl);
+        const result = await detectFace(videoEl, currentPhase);
         if (onFrame) {
           onFrame(result);
         }
-      } else if (onFrame && frameCount % detectionInterval !== 0) {
-        // On skipped frames, call onFrame with null to maintain UI responsiveness
-        // (optional - comment out if not needed)
       }
       frameCount++;
       rafRef.current = requestAnimationFrame(loop);

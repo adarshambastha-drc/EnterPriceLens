@@ -62,11 +62,22 @@ export default function SearchControls({ state, actions, session, logEvent, setS
 
         <div className={`drop-area search-drop ${isDrag ? ' drag-active' : ''}`}
           onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setIsDrag(true); }}
-          onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setIsDrag(false); }} 
+          onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setIsDrag(false); }}
           onDrop={handleDrop}
-          onClick={() => inputRef.current?.click()}>
-          
-          {state.queryPreview ? (
+          onClick={() => !state.multiCameraFiles && inputRef.current?.click()}>
+
+          {state.multiCameraFiles ? (
+            // Multi-camera preview: show all 3 angles
+            <div className="search-preview-wrap">
+              <div style={{ display: 'flex', gap: '8px', width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' }}>
+                <img src={state.queryPreview} alt="Front" className="search-preview-img" style={{ flex: 1 }} />
+                <div style={{ textAlign: 'center', color: 'var(--ink-dim)', fontSize: '0.8rem', fontWeight: 600 }}>
+                  ✅ 3 Photos<br/>Ready to<br/>Search
+                </div>
+              </div>
+              <button className="search-clear-btn" onClick={clearQuery}>✕</button>
+            </div>
+          ) : state.queryPreview ? (
             <div className="search-preview-wrap">
               <img src={state.queryPreview} alt="Query" className="search-preview-img" />
               <button className="search-clear-btn" onClick={clearQuery}>✕</button>
@@ -120,7 +131,7 @@ export default function SearchControls({ state, actions, session, logEvent, setS
           </label>
         </div>
 
-        <button className="btn-primary" onClick={actions.handleSearch} disabled={state.isSearching || !state.queryFile}>
+        <button className="btn-primary" onClick={actions.handleSearch} disabled={state.isSearching || (!state.queryFile && !state.multiCameraFiles)}>
           {state.isSearching ? <><span className="search-spinner" />Searching…</> : '🔍 Execute Search'}
         </button>
       </div>
