@@ -837,16 +837,149 @@
 }
 
 /* ── Camera responsive ───────────────────────────────────────── */
+/* Mobile optimizations for camera modal */
 @media (max-width: 600px) {
-  .camera-modal { border-radius: var(--radius-md); }
-  .camera-video-wrap, .camera-preview-wrap, .camera-frame { aspect-ratio: 3/4; }
-  .camera-btn { padding: 9px 14px; font-size: 0.82rem; }
-  .camera-btn.capture { width: 52px; height: 52px; }
-  .camera-phase-stepper { padding: 10px 16px; gap: 2px; }
-  .phase-dot { gap: 3px; }
-  .phase-dot-circle { width: 28px; height: 28px; font-size: 0.7rem; }
-  .phase-dot-label { font-size: 0.6rem; }
-  .camera-thumbnails { gap: 6px; }
+  .camera-overlay {
+    padding: 8px;
+  }
+
+  .camera-modal {
+    max-width: 100%;
+    border-radius: var(--radius-md);
+    max-height: 95vh;
+    overflow-y: auto;
+  }
+
+  .camera-header {
+    padding: 12px 16px;
+  }
+
+  .camera-title {
+    font-size: 0.95rem;
+  }
+
+  .camera-video-wrap,
+  .camera-preview-wrap,
+  .camera-frame {
+    aspect-ratio: 3/4;
+  }
+
+  .camera-btn {
+    padding: 11px 16px;
+    font-size: 0.85rem;
+    min-height: 44px; /* Touch target size */
+  }
+
+  .camera-btn.capture {
+    width: 58px;
+    height: 58px;
+    min-height: auto;
+  }
+
+  .camera-phase-stepper {
+    padding: 12px 16px;
+    gap: 4px;
+    overflow-x: auto;
+  }
+
+  .phase-dot {
+    gap: 4px;
+    min-width: 70px;
+  }
+
+  .phase-dot-circle {
+    width: 32px;
+    height: 32px;
+    font-size: 0.75rem;
+  }
+
+  .phase-dot-label {
+    font-size: 0.65rem;
+  }
+
+  .camera-thumbnails {
+    gap: 8px;
+    padding: 0 16px;
+  }
+
+  .camera-thumbnail {
+    flex: 1;
+    min-width: 80px;
+  }
+
+  .camera-phase-hint {
+    padding: 0 16px;
+    font-size: 0.8rem;
+  }
+
+  .camera-actions {
+    padding: 12px 16px;
+    gap: 10px;
+  }
+
+  .face-status-pill {
+    font-size: 0.8rem;
+    padding: 6px 14px;
+    bottom: 12px;
+  }
+
+  .face-countdown-text {
+    font-size: 1.8rem;
+  }
+
+  .camera-error {
+    padding: 24px 20px;
+  }
+
+  .camera-error-icon {
+    font-size: 1.8rem;
+  }
+
+  .camera-error p {
+    font-size: 0.8rem;
+  }
+
+  .camera-loading {
+    gap: 10px;
+    font-size: 0.8rem;
+  }
+
+  .camera-frame {
+    position: relative;
+    width: 100%;
+  }
+}
+
+/* Extra small phones (< 360px width) */
+@media (max-width: 360px) {
+  .camera-modal {
+    border-radius: var(--radius-sm);
+  }
+
+  .camera-btn {
+    padding: 10px 12px;
+    font-size: 0.8rem;
+  }
+
+  .camera-btn.capture {
+    width: 50px;
+    height: 50px;
+  }
+
+  .phase-dot-circle {
+    width: 28px;
+    height: 28px;
+    font-size: 0.65rem;
+  }
+
+  .camera-phase-stepper {
+    padding: 10px 12px;
+  }
+
+  .face-status-pill {
+    font-size: 0.75rem;
+    padding: 5px 12px;
+  }
 }
 
 /* ── Face Auto-Detection UI ──────────────────────────────────────── */
@@ -937,4 +1070,41 @@
   color: rgba(255, 255, 255, 0.85);
   font-size: 0.88rem;
   z-index: 40;
+}
+
+/* Touch improvements for mobile */
+@supports (touch-action: manipulation) {
+  .camera-btn {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .camera-btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+/* iOS safe area support */
+@supports (padding: max(0px)) {
+  .camera-modal {
+    max-height: min(95vh, 100vh - env(safe-area-inset-bottom));
+  }
+
+  .camera-actions {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+}
+
+/* Reduce motion support for accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .face-status-pill,
+  .face-countdown-ring,
+  .search-spinner,
+  .camera-btn {
+    animation: none !important;
+  }
+
+  .camera-btn {
+    transition: none;
+  }
 }

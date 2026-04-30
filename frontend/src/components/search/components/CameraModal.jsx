@@ -93,8 +93,19 @@ export default function CameraModal({ onCapture, onClose }) {
       streamRef.current.getTracks().forEach(t => t.stop());
     }
     try {
+      // Mobile-optimized constraints: request lower resolution on mobile for better performance
+      const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+        navigator.userAgent
+      );
+
+      const videoConstraints = {
+        facingMode: { ideal: mode },
+        // Mobile: lower resolution for performance; desktop: higher for quality
+        ...(isMobile ? { width: { ideal: 640 }, height: { ideal: 480 } } : { width: { ideal: 1280 }, height: { ideal: 720 } }),
+      };
+
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: videoConstraints,
         audio: false,
       });
       streamRef.current = stream;

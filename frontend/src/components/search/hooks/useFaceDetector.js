@@ -154,11 +154,26 @@ export function useFaceDetector() {
   const startDetection = useCallback((videoEl, onFrame) => {
     if (!modelsLoaded) return;
 
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+      navigator.userAgent
+    );
+
+    // Mobile: detect every other frame for better performance
+    // Desktop: detect every frame for smooth feedback
+    let frameCount = 0;
+    const detectionInterval = isMobile ? 2 : 1;
+
     const loop = async () => {
-      const result = await detectFace(videoEl);
-      if (onFrame) {
-        onFrame(result);
+      if (frameCount % detectionInterval === 0) {
+        const result = await detectFace(videoEl);
+        if (onFrame) {
+          onFrame(result);
+        }
+      } else if (onFrame && frameCount % detectionInterval !== 0) {
+        // On skipped frames, call onFrame with null to maintain UI responsiveness
+        // (optional - comment out if not needed)
       }
+      frameCount++;
       rafRef.current = requestAnimationFrame(loop);
     };
 
