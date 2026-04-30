@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import * as faceapi from 'face-api.js';
 
+const FACE_API_SCRIPT = 'https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js';
 const MODELS_URL = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights/';
 
 export function useFaceDetector() {
@@ -12,6 +12,19 @@ export function useFaceDetector() {
   useEffect(() => {
     const loadModels = async () => {
       try {
+        // Load face-api.js script from CDN if not already loaded
+        if (!window.faceapi) {
+          await new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = FACE_API_SCRIPT;
+            script.async = true;
+            script.onload = resolve;
+            script.onerror = () => reject(new Error('Failed to load face-api.js script'));
+            document.head.appendChild(script);
+          });
+        }
+
+        const faceapi = window.faceapi;
         await Promise.all([
           faceapi.nets.tinyFaceDetector.loadFromUri(MODELS_URL),
           faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODELS_URL),
@@ -72,11 +85,12 @@ export function useFaceDetector() {
   }, []);
 
   const detectFace = useCallback(async (videoEl) => {
-    if (!videoEl || videoEl.videoWidth === 0 || videoEl.videoHeight === 0) {
+    if (!videoEl || videoEl.videoWidth === 0 || videoEl.videoHeight === 0 || !window.faceapi) {
       return null;
     }
 
     try {
+      const faceapi = window.faceapi;
       const detections = await faceapi
         .detectAllFaces(videoEl, new faceapi.TinyFaceDetectorOptions())
         .withFaceLandmarks(true);
