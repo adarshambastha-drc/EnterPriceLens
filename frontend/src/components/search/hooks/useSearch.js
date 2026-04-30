@@ -109,7 +109,19 @@ export function useSearch({ API_BASE_URL, pineconeKey, cloudinarySecret, session
   };
 
   return {
-    state: { queryFile, queryPreview, minScore, results, isSearching, hasSearched, faceGroups, searchMode, faceDetectWarning, detectFaces, driveLoading },
-    actions: { setQueryFile, setQueryPreview, setMinScore, setDetectFaces, setMultiCameraFiles, handleDrivePick, handleSearch, resetState }
+    state: { queryFile, queryPreview, minScore, results, isSearching, hasSearched, faceGroups, searchMode, faceDetectWarning, detectFaces, driveLoading, multiCameraFiles },
+    actions: {
+      setQueryFile,
+      setQueryPreview,
+      setMinScore,
+      setDetectFaces,
+      setMultiCameraFiles,
+      setHasSearched,
+      setResults,
+      setFaceGroups,
+      handleDrivePick,
+      handleSearch,
+      resetState
+    }
   };
 }

@@ -12,13 +12,16 @@ export default function SearchControls({ state, actions, session, logEvent, setS
       // Multi-photo face search: 3 angles merged
       logEvent('search.camera_captured_multi', { count: files.length });
 
-      // Reset search state BEFORE setting new files
-      actions.resetState();
-
       // Store all 3 files and auto-enable facial recognition
+      // DO NOT call resetState() - it would clear multiCameraFiles!
       actions.setMultiCameraFiles(files);
       actions.setQueryPreview(previewUrls[0]); // Show first preview in sidebar
       actions.setDetectFaces(true); // Auto-enable facial recognition for multi-angle
+
+      // Just clear the search results, not the input files
+      actions.setHasSearched(false);
+      actions.setResults([]);
+      actions.setFaceGroups([]);
       // Will search all 3 on handleSearch
     } else {
       // Single photo (backward compat)
