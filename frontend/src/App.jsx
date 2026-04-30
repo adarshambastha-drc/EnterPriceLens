@@ -1,19 +1,84 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
 
-function App() {
-  // --- THEME STATE ---
-  const [isDarkMode, setIsDarkMode] = useState(false);
+const PHASES = [
+  {
+    label: 'Front Face',
+    hint: 'Look straight at the camera. Fit your face in the oval.',
+    arrow: null,
+  },
+  {
+    label: 'Left Side',
+    hint: 'Turn your head slowly to the left.',
+    arrow: 'left',
+  },
+  {
+    label: 'Right Side',
+    hint: 'Turn your head slowly to the right.',
+    arrow: 'right',
+  },
+];
 
+function FaceGridOverlay({ phase }) {
+  const arrow = PHASES[phase]?.arrow;
+  const maskId = `oval-mask-${phase}`;
+  return (
+    <svg
+      className="face-grid-overlay"
+      viewBox="0 0 320 240"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <mask id={maskId}>
+          <rect width="320" height="240" fill="white" />
+          <ellipse cx="160" cy="112" rx="70" ry="90" fill="black" />
+        </mask>
+      </defs>
+
+      {/* Dimmed border outside oval */}
+      <rect width="320" height="240" fill="rgba(0,0,0,0.48)" mask={`url(#${maskId})`} />
+
+      {/* Oval guide */}
+      <ellipse cx="160" cy="112" rx="70" ry="90" fill="none" stroke="rgba(255,255,255,0.92)" strokeWidth="2.5" />
+
+      {/* Corner brackets */}
+      <path d="M52 12 L12 12 L12 52" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      <path d="M268 12 L308 12 L308 52" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      <path d="M52 228 L12 228 L12 188" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      <path d="M268 228 L308 228 L308 188" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
+
+      {/* Center crosshair */}
+      <line x1="154" y1="110" x2="166" y2="110" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" />
+      <line x1="160" y1="104" x2="160" y2="116" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" />
+
+      {/* Directional arrow for left/right phases */}
+      {arrow === 'left' && (
+        <g>
+          <polygon points="22,112 44,98 44,126" fill="white" opacity="0.88" />
+          <line x1="44" y1="112" x2="70" y2="112" stroke="white" strokeWidth="2.5" opacity="0.6" strokeLinecap="round" />
+        </g>
+      )}
+      {arrow === 'right' && (
+        <g>
+          <polygon points="298,112 276,98 276,126" fill="white" opacity="0.88" />
+          <line x1="276" y1="112" x2="250" y2="112" stroke="white" strokeWidth="2.5" opacity="0.6" strokeLinecap="round" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+function App() {
+  // --- THEME ---
+  const [isDarkMode, setIsDarkMode] = useState(false);
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', isDarkMode ? 'dark' : 'light');
   }, [isDarkMode]);
 
-  // --- API CONFIG ---
   const API_BASE_URL = "https://adarshdrc-visual-search-api.hf.space";
 
   // --- SEARCH STATE ---
-  const [searchMode, setSearchMode] = useState('upload'); // 'upload' | 'camera'
+  const [searchMode, setSearchMode] = useState('upload');
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [results, setResults] = useState([]);
@@ -22,38 +87,31 @@ function App() {
 
   // --- CAMERA STATE ---
   const [cameraStream, setCameraStream] = useState(null);
-  const [capturedImage, setCapturedImage] = useState(null); // object URL for preview
-  const [capturedBlob, setCapturedBlob] = useState(null);   // blob for upload
   const [cameraError, setCameraError] = useState(null);
+  const [cameraPhase, setCameraPhase] = useState(0);        // 0 | 1 | 2
+  const [capturedPhotos, setCapturedPhotos] = useState([]); // [{blob, url}, ...]
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
-  const streamRef = useRef(null); // avoids stale closure in cleanup
+  const streamRef = useRef(null);
 
   // --- UPLOAD STATE ---
   const [uploadFiles, setUploadFiles] = useState([]);
   const [folderName, setFolderName] = useState("");
   const [uploading, setUploading] = useState(false);
 
-  // Assign stream to video element once both exist
   useEffect(() => {
     if (videoRef.current && cameraStream) {
       videoRef.current.srcObject = cameraStream;
     }
   }, [cameraStream]);
 
-  // Start camera when switching to camera mode
   useEffect(() => {
-    if (searchMode === 'camera') {
-      startCamera();
-    }
+    if (searchMode === 'camera') startCamera();
   }, [searchMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Stop tracks on unmount
   useEffect(() => {
     return () => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach(t => t.stop());
-      }
+      if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
     };
   }, []);
 
@@ -61,23 +119,19 @@ function App() {
   const startCamera = async () => {
     setCameraError(null);
     try {
-      const constraints = {
-        video: {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'user' }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
-      };
-      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      });
       streamRef.current = stream;
       setCameraStream(stream);
     } catch (err) {
-      const msg = err.name === 'NotAllowedError'
-        ? 'Camera access denied. Please allow camera permissions and try again.'
-        : err.name === 'NotFoundError'
-        ? 'No camera found on this device.'
-        : `Could not access camera: ${err.message}`;
+      const msg =
+        err.name === 'NotAllowedError'
+          ? 'Camera access denied. Please allow camera permissions and try again.'
+          : err.name === 'NotFoundError'
+          ? 'No camera found on this device.'
+          : `Could not access camera: ${err.message}`;
       setCameraError(msg);
     }
   };
@@ -90,7 +144,7 @@ function App() {
     setCameraStream(null);
   };
 
-  const capturePhoto = () => {
+  const capturePhasePhoto = () => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
@@ -99,31 +153,32 @@ function App() {
     canvas.getContext('2d').drawImage(video, 0, 0);
     canvas.toBlob((blob) => {
       if (!blob) return;
-      setCapturedBlob(blob);
-      setCapturedImage(URL.createObjectURL(blob));
-      stopCamera();
+      const url = URL.createObjectURL(blob);
+      setCapturedPhotos(prev => {
+        const updated = [...prev, { blob, url }];
+        if (updated.length >= 3) stopCamera();
+        return updated;
+      });
+      setCameraPhase(prev => prev + 1);
     }, 'image/jpeg', 0.92);
   };
 
-  const retakePhoto = () => {
-    if (capturedImage) URL.revokeObjectURL(capturedImage);
-    setCapturedImage(null);
-    setCapturedBlob(null);
+  const resetCameraCapture = () => {
+    capturedPhotos.forEach(p => URL.revokeObjectURL(p.url));
+    setCapturedPhotos([]);
+    setCameraPhase(0);
     startCamera();
   };
 
-  // Switch between upload / camera modes
   const handleModeSwitch = (mode) => {
     if (mode === searchMode) return;
-    // Leaving camera mode — stop stream and clear camera state
     if (searchMode === 'camera') {
       stopCamera();
-      if (capturedImage) URL.revokeObjectURL(capturedImage);
-      setCapturedImage(null);
-      setCapturedBlob(null);
+      capturedPhotos.forEach(p => URL.revokeObjectURL(p.url));
+      setCapturedPhotos([]);
+      setCameraPhase(0);
       setCameraError(null);
     }
-    // Leaving upload mode — clear file state
     if (searchMode === 'upload') {
       setSelectedFile(null);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -138,12 +193,8 @@ function App() {
     setLoading(true);
     const formData = new FormData();
     formData.append("file", fileToSearch, filename);
-
     try {
-      const response = await fetch(`${API_BASE_URL}/api/search`, {
-        method: "POST",
-        body: formData,
-      });
+      const response = await fetch(`${API_BASE_URL}/api/search`, { method: "POST", body: formData });
       const data = await response.json();
       if (data.results) {
         setResults(data.results);
@@ -172,9 +223,36 @@ function App() {
     doSearch(selectedFile, selectedFile.name);
   };
 
-  const handleCameraSearch = () => {
-    if (!capturedBlob) return alert("Please capture a photo first!");
-    doSearch(capturedBlob, "camera_capture.jpg");
+  const handleCameraSearch = async () => {
+    if (capturedPhotos.length < 3) return alert("Please capture all 3 photos first!");
+    setLoading(true);
+    setResults([]);
+
+    // Search all 3 photos and merge by highest score per URL
+    const merged = {};
+    for (let i = 0; i < capturedPhotos.length; i++) {
+      const { blob } = capturedPhotos[i];
+      const formData = new FormData();
+      formData.append("file", blob, `face_phase_${i + 1}.jpg`);
+      try {
+        const resp = await fetch(`${API_BASE_URL}/api/search`, { method: "POST", body: formData });
+        const data = await resp.json();
+        if (data.results) {
+          data.results.forEach(item => {
+            if (!merged[item.url] || item.score > merged[item.url].score) {
+              merged[item.url] = item;
+            }
+          });
+        }
+      } catch (err) {
+        console.error(`Phase ${i + 1} search error:`, err);
+      }
+    }
+
+    const final = Object.values(merged).sort((a, b) => b.score - a.score);
+    if (final.length === 0) alert("No results found.");
+    else setResults(final);
+    setLoading(false);
   };
 
   // --- UPLOAD LOGIC ---
@@ -190,12 +268,8 @@ function App() {
     const formData = new FormData();
     uploadFiles.forEach((file) => formData.append("files", file));
     formData.append("folder_name", folderName);
-
     try {
-      const response = await fetch(`${API_BASE_URL}/api/upload`, {
-        method: "POST",
-        body: formData,
-      });
+      const response = await fetch(`${API_BASE_URL}/api/upload`, { method: "POST", body: formData });
       const data = await response.json();
       alert(data.message || "Success! Images processed and added.");
       setUploadFiles([]);
@@ -211,18 +285,15 @@ function App() {
   };
 
   const filteredResults = results.filter(item => (item.score * 100) >= threshold);
-
-  const canSearch = searchMode === 'upload' ? !!selectedFile : !!capturedBlob;
+  const allPhasesCaptured = capturedPhotos.length === 3;
+  const canSearch = searchMode === 'upload' ? !!selectedFile : allPhasesCaptured;
 
   return (
     <div className="app-container">
 
       <div className="header-container">
         <h1 className="title">Visual Search AI 🔍</h1>
-        <button
-          className="theme-toggle"
-          onClick={() => setIsDarkMode(!isDarkMode)}
-        >
+        <button className="theme-toggle" onClick={() => setIsDarkMode(!isDarkMode)}>
           {isDarkMode ? '☀️ Light Mode' : '🌙 Dark Mode'}
         </button>
       </div>
@@ -281,48 +352,84 @@ function App() {
                 </div>
               )}
 
-              {/* Live camera feed */}
-              {!cameraError && cameraStream && !capturedImage && (
+              {/* Phase progress stepper */}
+              {!cameraError && (
+                <div className="phase-progress">
+                  {PHASES.map((p, i) => (
+                    <div
+                      key={i}
+                      className={`phase-step ${
+                        i < capturedPhotos.length
+                          ? 'done'
+                          : i === cameraPhase && !allPhasesCaptured
+                          ? 'active'
+                          : ''
+                      }`}
+                    >
+                      <div className="phase-step-circle">
+                        {i < capturedPhotos.length ? '✓' : i + 1}
+                      </div>
+                      <span className="phase-step-label">{p.label}</span>
+                    </div>
+                  ))}
+                  <div className="phase-connector" />
+                </div>
+              )}
+
+              {/* Live camera + face grid overlay */}
+              {!cameraError && cameraStream && !allPhasesCaptured && (
                 <div className="camera-container">
-                  <video
-                    ref={videoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    className="camera-video"
-                  />
-                  <button onClick={capturePhoto} className="btn btn-capture">
-                    📸 Capture Photo
+                  <div className="camera-frame">
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className="camera-video"
+                    />
+                    <FaceGridOverlay phase={cameraPhase} />
+                    <div className="face-phase-badge">
+                      {PHASES[cameraPhase]?.label}
+                    </div>
+                  </div>
+                  <p className="phase-hint">{PHASES[cameraPhase]?.hint}</p>
+                  <button onClick={capturePhasePhoto} className="btn btn-capture">
+                    📸 Capture — {PHASES[cameraPhase]?.label}
                   </button>
                 </div>
               )}
 
-              {/* Waiting for camera (getUserMedia in progress) */}
-              {!cameraError && !cameraStream && !capturedImage && (
+              {/* Waiting for camera */}
+              {!cameraError && !cameraStream && !allPhasesCaptured && (
                 <div className="camera-placeholder">
                   <div className="camera-spinner" />
                   <p>Starting camera...</p>
                 </div>
               )}
 
-              {/* Captured image preview */}
-              {capturedImage && (
-                <div className="camera-container">
-                  <div className="image-preview-container">
-                    <img src={capturedImage} alt="Captured" className="image-preview" />
+              {/* Review: all 3 captured */}
+              {allPhasesCaptured && (
+                <div className="captured-review">
+                  <p className="captured-review-title">✓ All 3 photos captured — ready to search</p>
+                  <div className="captured-thumbnails">
+                    {capturedPhotos.map((photo, i) => (
+                      <div key={i} className="captured-thumb">
+                        <img src={photo.url} alt={PHASES[i].label} />
+                        <span>{PHASES[i].label}</span>
+                      </div>
+                    ))}
                   </div>
-                  <button onClick={retakePhoto} className="btn btn-retake">
-                    🔄 Retake Photo
+                  <button onClick={resetCameraCapture} className="btn btn-retake">
+                    🔄 Retake All Photos
                   </button>
                 </div>
               )}
 
-              {/* Hidden canvas used only for capturing frames */}
               <canvas ref={canvasRef} style={{ display: 'none' }} />
             </div>
           )}
 
-          {/* Threshold slider — shared by both modes */}
+          {/* Threshold slider */}
           <div className="slider-container">
             <label style={{ fontWeight: "600", color: "var(--text-main)" }}>
               Minimum Similarity: <span style={{ color: "#4f46e5" }}>{threshold}%</span>
@@ -342,7 +449,11 @@ function App() {
             disabled={loading || !canSearch}
             className={`btn btn-primary ${loading ? 'pulsing-text' : ''}`}
           >
-            {loading ? "Searching..." : "Search Database"}
+            {loading
+              ? searchMode === 'camera'
+                ? 'Searching 3 photos...'
+                : 'Searching...'
+              : 'Search Database'}
           </button>
         </div>
 
