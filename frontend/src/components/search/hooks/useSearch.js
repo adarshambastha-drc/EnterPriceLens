@@ -58,35 +58,31 @@ export function useSearch({ API_BASE_URL, pineconeKey, cloudinarySecret, session
 
     try {
       if (isMultiPhoto) {
-        // Multi-camera 3-angle face search: send 3 queries, merge results by highest score
-        const merged = {};
-        for (let i = 0; i < fileToUse.length; i++) {
-          const fd = new FormData();
-          fd.append('file', fileToUse[i]);
-          fd.append('detect_faces', true); // force face detection for multi-photo
-          fd.append('user_pinecone_key', pineconeKey || '');
-          fd.append('user_cloudinary_url', cloudinarySecret || '');
-          fd.append('user_id', session?.user?.id || '');
+        // Multi-camera 3-angle face search: fused embedding on backend
+        const fd = new FormData();
+        fd.append('front', fileToUse[0]); // phase 1: front
+        fd.append('left', fileToUse[1]);  // phase 2: left
+        fd.append('right', fileToUse[2]); // phase 3: right
+        fd.append('user_pinecone_key', pineconeKey || '');
+        fd.append('user_cloudinary_url', cloudinarySecret || '');
+        fd.append('user_id', session?.user?.id || '');
 
-          try {
-            const res = await fetch(`${API_BASE_URL}/api/search`, { method: 'POST', body: fd });
-            if (!res.ok) throw new Error('Search failed');
-            const data = await res.json();
-            if (data.results) {
-              data.results.forEach(item => {
-                if (!merged[item.url] || item.score > merged[item.url].score) {
-                  merged[item.url] = item;
-                }
-              });
-            }
-          } catch (err) {
-            console.error(`Phase ${i + 1} search error:`, err);
-          }
+        try {
+          const res = await fetch(`${API_BASE_URL}/api/search-by-face`, { method: 'POST', body: fd });
+          if (!res.ok) throw new Error('Multi-angle search failed');
+          const data = await res.json();
+
+          setFaceGroups(data.face_groups || []);
+          setResults(data.results || []);
+          setSearchMode(data.mode || 'face');
+          setHasSearched(true);
+          beep.success();
+          logEvent('search.complete', { duration_ms: Date.now() - t0, multi_angle: true });
+        } catch (err) {
+          beep.error();
+          toast(`Multi-angle search failed: ${err.message}`, 'error');
+          logEvent('search.error', { error: err.message, type: 'multi_angle' });
         }
-        const final = Object.values(merged).sort((a, b) => b.score - a.score);
-        setResults(final); setFaceGroups([]); setSearchMode('face'); setHasSearched(true);
-        beep.success();
-        logEvent('search.complete', { duration_ms: Date.now() - t0, multi_angle: true });
       } else {
         // Single photo search (original flow)
         const fd = new FormData();

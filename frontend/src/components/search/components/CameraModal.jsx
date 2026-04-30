@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
+import { useFaceDetector } from '../hooks/useFaceDetector';
 
 const PHASES = [
   { label: 'Front Face', hint: 'Look straight at the camera. Fit your face in the oval.', arrow: null },
@@ -21,19 +22,14 @@ function FaceGridOverlay({ phase }) {
           <ellipse cx="160" cy="112" rx="70" ry="90" fill="black" />
         </mask>
       </defs>
-      {/* Dimmed border outside oval */}
       <rect width="320" height="240" fill="rgba(0,0,0,0.48)" mask={`url(#${maskId})`} />
-      {/* Oval guide */}
       <ellipse cx="160" cy="112" rx="70" ry="90" fill="none" stroke="rgba(255,255,255,0.92)" strokeWidth="2.5" />
-      {/* Corner brackets */}
       <path d="M52 12 L12 12 L12 52" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
       <path d="M268 12 L308 12 L308 52" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
       <path d="M52 228 L12 228 L12 188" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
       <path d="M268 228 L308 228 L308 188" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
-      {/* Center crosshair */}
       <line x1="154" y1="110" x2="166" y2="110" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" />
       <line x1="160" y1="104" x2="160" y2="116" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" />
-      {/* Directional arrow for left/right phases */}
       {arrow === 'left' && (
         <g>
           <polygon points="22,112 44,98 44,126" fill="white" opacity="0.88" />
@@ -50,15 +46,45 @@ function FaceGridOverlay({ phase }) {
   );
 }
 
+function CountdownRing({ countdownSecs }) {
+  const circumference = 2 * Math.PI * 45;
+  const offset = circumference * (1 - countdownSecs / 2);
+
+  return (
+    <div className="face-countdown-ring">
+      <svg width="120" height="120" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="45" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="3" />
+        <circle
+          cx="60"
+          cy="60"
+          r="45"
+          fill="none"
+          stroke="rgba(201,246,60,0.9)"
+          strokeWidth="3"
+          style={{ strokeDasharray: circumference, strokeDashoffset: offset, transition: 'stroke-dashoffset 0.1s linear' }}
+        />
+      </svg>
+      <div className="face-countdown-text">{Math.ceil(countdownSecs)}</div>
+    </div>
+  );
+}
+
 export default function CameraModal({ onCapture, onClose }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
+  const detectRafRef = useRef(null);
+
   const [facingMode, setFacingMode] = useState('user');
   const [isLoading, setIsLoading] = useState(true);
   const [cameraPhase, setCameraPhase] = useState(0);
   const [capturedPhotos, setCapturedPhotos] = useState([]);
   const [error, setError] = useState(null);
+  const [faceStatus, setFaceStatus] = useState(null);
+  const [countdownSecs, setCountdownSecs] = useState(null);
+  const [isCapturing, setIsCapturing] = useState(false);
+
+  const { modelsLoaded, error: modelError, startDetection, stopDetection } = useFaceDetector();
 
   const startCamera = useCallback(async (mode) => {
     setIsLoading(true);
@@ -90,40 +116,141 @@ export default function CameraModal({ onCapture, onClose }) {
   }, []);
 
   useEffect(() => {
+    if (modelError) {
+      setError(modelError);
+    }
+  }, [modelError]);
+
+  useEffect(() => {
     startCamera('user');
     return () => {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(t => t.stop());
       }
+      stopDetection();
     };
-  }, [startCamera]);
+  }, [startCamera, stopDetection]);
 
-  const handleCapturePhasePhoto = () => {
+  const checkPhaseConditions = useCallback((status, phase) => {
+    if (!status || !status.detected) return false;
+    if (phase === 0) {
+      return status.centered && status.sizeOk && status.stable && status.yaw === 'front';
+    } else if (phase === 1) {
+      return status.yaw === 'left' && status.detected;
+    } else if (phase === 2) {
+      return status.yaw === 'right' && status.detected;
+    }
+    return false;
+  }, []);
+
+  const captureFrame = useCallback(() => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    if (!video || !canvas) return;
+    if (!video || !canvas) return null;
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     canvas.getContext('2d').drawImage(video, 0, 0);
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-      setCapturedPhotos(prev => {
-        const updated = [...prev, { blob, dataUrl }];
-        const nextPhase = cameraPhase + 1;
-        if (nextPhase >= 3) {
-          streamRef.current?.getTracks().forEach(t => t.stop());
-        } else {
-          setCameraPhase(nextPhase);
+    return canvas.toDataURL('image/jpeg', 0.92);
+  }, []);
+
+  const handleAutoCapture = useCallback(async () => {
+    setIsCapturing(true);
+    const dataUrl = captureFrame();
+    if (!dataUrl) {
+      setIsCapturing(false);
+      return;
+    }
+
+    const byteStr = atob(dataUrl.split(',')[1]);
+    const bytes = new Uint8Array(byteStr.length);
+    for (let j = 0; j < byteStr.length; j++) bytes[j] = byteStr.charCodeAt(j);
+    const blob = new Blob([bytes], { type: 'image/jpeg' });
+    const file = new File([blob], `face-${cameraPhase + 1}-${Date.now()}.jpg`, { type: 'image/jpeg' });
+
+    setCapturedPhotos(prev => {
+      const updated = [...prev, { blob, dataUrl, file }];
+      const nextPhase = cameraPhase + 1;
+
+      if (nextPhase >= 3) {
+        stopDetection();
+      } else {
+        setCameraPhase(nextPhase);
+        setFaceStatus(null);
+        setCountdownSecs(null);
+      }
+
+      setIsCapturing(false);
+      return updated;
+    });
+  }, [captureFrame, cameraPhase, stopDetection]);
+
+  useEffect(() => {
+    if (!modelsLoaded || !videoRef.current) return;
+
+    let countdownInterval = null;
+    let countdownStartTime = null;
+    let conditionsMetTime = null;
+
+    const handleFrameResult = (status) => {
+      if (!status) return;
+
+      setFaceStatus(status);
+
+      const phaseConditionsMet = checkPhaseConditions(status, cameraPhase);
+
+      if (phaseConditionsMet) {
+        if (!conditionsMetTime) {
+          conditionsMetTime = Date.now();
+          countdownStartTime = Date.now();
+
+          countdownInterval = setInterval(() => {
+            const elapsedSecs = (Date.now() - countdownStartTime) / 1000;
+            const remaining = Math.max(0, 2 - elapsedSecs);
+
+            if (remaining <= 0) {
+              clearInterval(countdownInterval);
+              handleAutoCapture();
+            } else {
+              setCountdownSecs(remaining);
+            }
+          }, 50);
         }
-        return updated;
-      });
-    }, 'image/jpeg', 0.92);
+      } else {
+        if (countdownInterval) {
+          clearInterval(countdownInterval);
+          countdownInterval = null;
+          conditionsMetTime = null;
+          countdownStartTime = null;
+          setCountdownSecs(null);
+        }
+      }
+    };
+
+    startDetection(videoRef.current, handleFrameResult);
+
+    return () => {
+      if (countdownInterval) {
+        clearInterval(countdownInterval);
+      }
+      stopDetection();
+    };
+  }, [modelsLoaded, cameraPhase, checkPhaseConditions, startDetection, stopDetection, handleAutoCapture]);
+
+  const handleCapturePhasePhoto = () => {
+    handleAutoCapture();
+  };
+
+  const handleManualCapture = () => {
+    if (!isCapturing) {
+      handleAutoCapture();
+    }
   };
 
   const handleRetakeAll = () => {
     setCapturedPhotos([]);
     setCameraPhase(0);
+    setFaceStatus(null);
+    setCountdownSecs(null);
     startCamera('user');
   };
 
@@ -135,18 +262,18 @@ export default function CameraModal({ onCapture, onClose }) {
 
   const handleUseAllPhotos = () => {
     if (capturedPhotos.length < 3) return;
-    const files = capturedPhotos.map((p, i) => {
-      const byteStr = atob(p.dataUrl.split(',')[1]);
-      const bytes = new Uint8Array(byteStr.length);
-      for (let j = 0; j < byteStr.length; j++) bytes[j] = byteStr.charCodeAt(j);
-      const blob = new Blob([bytes], { type: 'image/jpeg' });
-      return new File([blob], `face-${i + 1}-${Date.now()}.jpg`, { type: 'image/jpeg' });
-    });
-    onCapture(files, capturedPhotos.map(p => p.dataUrl));
+    const files = capturedPhotos.map(p => p.file);
+    const previews = capturedPhotos.map(p => p.dataUrl);
+    onCapture(files, previews);
     onClose();
   };
 
   const allPhasesCaptured = capturedPhotos.length === 3;
+  const statusColor = faceStatus?.detected
+    ? countdownSecs !== null
+      ? 'ready'
+      : 'detected'
+    : 'error';
 
   return (
     <div className="camera-overlay" onClick={onClose}>
@@ -208,7 +335,23 @@ export default function CameraModal({ onCapture, onClose }) {
                   onLoadedMetadata={() => setIsLoading(false)}
                 />
                 <FaceGridOverlay phase={cameraPhase} />
+
+                {!modelsLoaded && !isLoading && (
+                  <div className="camera-loading" style={{ position: 'absolute', inset: 0 }}>
+                    <span className="search-spinner" />
+                    <span>Loading detection…</span>
+                  </div>
+                )}
+
+                {countdownSecs !== null && <CountdownRing countdownSecs={countdownSecs} />}
+
                 <div className="face-phase-badge">{PHASES[cameraPhase]?.label}</div>
+
+                {faceStatus && (
+                  <div className={`face-status-pill ${statusColor}`}>
+                    {faceStatus.feedback}
+                  </div>
+                )}
               </div>
             </div>
             <p className="camera-phase-hint">{PHASES[cameraPhase]?.hint}</p>
@@ -232,17 +375,30 @@ export default function CameraModal({ onCapture, onClose }) {
               <button
                 className="camera-btn secondary"
                 onClick={handleFlip}
-                disabled={isLoading || !!error}
+                disabled={isLoading || !!error || !modelsLoaded}
                 title="Flip between front and back camera"
               >
                 ⟳ Flip
               </button>
-              <button
-                className="camera-btn capture"
-                onClick={handleCapturePhasePhoto}
-                disabled={isLoading || !!error}
-                aria-label={`Capture ${PHASES[cameraPhase]?.label}`}
-              />
+              {modelsLoaded ? (
+                <>
+                  <button
+                    className="camera-btn secondary"
+                    onClick={handleManualCapture}
+                    disabled={isLoading || !!error || isCapturing}
+                    title="Manually capture current frame"
+                  >
+                    📸 Capture
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="camera-btn capture"
+                  onClick={handleCapturePhasePhoto}
+                  disabled={isLoading || !!error}
+                  aria-label={`Capture ${PHASES[cameraPhase]?.label}`}
+                />
+              )}
               <button className="camera-btn secondary" onClick={onClose}>
                 Cancel
               </button>
