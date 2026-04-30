@@ -7,11 +7,22 @@ export default function SearchControls({ state, actions, session, logEvent, setS
   const [showCamera, setShowCamera] = useState(false);
   const inputRef = useRef(null);
 
-  const handleCameraCapture = (file, previewUrl) => {
-    actions.setQueryFile(file);
-    actions.setQueryPreview(previewUrl);
-    actions.resetState();
-    logEvent('search.camera_captured', { filename: file.name });
+  const handleCameraCapture = async (files, previewUrls) => {
+    if (Array.isArray(files)) {
+      // Multi-photo face search: 3 angles merged
+      logEvent('search.camera_captured_multi', { count: files.length });
+      // Store all 3 files and trigger merged search
+      actions.setMultiCameraFiles(files);
+      actions.setQueryPreview(previewUrls[0]); // Show first preview in sidebar
+      actions.resetState();
+      // Will search all 3 on handleSearch
+    } else {
+      // Single photo (backward compat)
+      actions.setQueryFile(files);
+      actions.setQueryPreview(previewUrls);
+      actions.resetState();
+      logEvent('search.camera_captured', { filename: files.name });
+    }
   };
 
   const handleFile = (file) => {

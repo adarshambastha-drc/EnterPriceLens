@@ -1,13 +1,63 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 
+const PHASES = [
+  { label: 'Front Face', hint: 'Look straight at the camera. Fit your face in the oval.', arrow: null },
+  { label: 'Left Side', hint: 'Turn your head slowly to the left.', arrow: 'left' },
+  { label: 'Right Side', hint: 'Turn your head slowly to the right.', arrow: 'right' },
+];
+
+function FaceGridOverlay({ phase }) {
+  const arrow = PHASES[phase]?.arrow;
+  const maskId = `oval-mask-${phase}`;
+  return (
+    <svg
+      className="face-grid-overlay"
+      viewBox="0 0 320 240"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <mask id={maskId}>
+          <rect width="320" height="240" fill="white" />
+          <ellipse cx="160" cy="112" rx="70" ry="90" fill="black" />
+        </mask>
+      </defs>
+      {/* Dimmed border outside oval */}
+      <rect width="320" height="240" fill="rgba(0,0,0,0.48)" mask={`url(#${maskId})`} />
+      {/* Oval guide */}
+      <ellipse cx="160" cy="112" rx="70" ry="90" fill="none" stroke="rgba(255,255,255,0.92)" strokeWidth="2.5" />
+      {/* Corner brackets */}
+      <path d="M52 12 L12 12 L12 52" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      <path d="M268 12 L308 12 L308 52" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      <path d="M52 228 L12 228 L12 188" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      <path d="M268 228 L308 228 L308 188" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      {/* Center crosshair */}
+      <line x1="154" y1="110" x2="166" y2="110" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" />
+      <line x1="160" y1="104" x2="160" y2="116" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" />
+      {/* Directional arrow for left/right phases */}
+      {arrow === 'left' && (
+        <g>
+          <polygon points="22,112 44,98 44,126" fill="white" opacity="0.88" />
+          <line x1="44" y1="112" x2="70" y2="112" stroke="white" strokeWidth="2.5" opacity="0.6" strokeLinecap="round" />
+        </g>
+      )}
+      {arrow === 'right' && (
+        <g>
+          <polygon points="298,112 276,98 276,126" fill="white" opacity="0.88" />
+          <line x1="276" y1="112" x2="250" y2="112" stroke="white" strokeWidth="2.5" opacity="0.6" strokeLinecap="round" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
 export default function CameraModal({ onCapture, onClose }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
-  const [facingMode, setFacingMode] = useState('environment');
+  const [facingMode, setFacingMode] = useState('user');
   const [isLoading, setIsLoading] = useState(true);
-  const [hasCapture, setHasCapture] = useState(false);
-  const [captureDataUrl, setCaptureDataUrl] = useState(null);
+  const [cameraPhase, setCameraPhase] = useState(0);
+  const [capturedPhotos, setCapturedPhotos] = useState([]);
   const [error, setError] = useState(null);
 
   const startCamera = useCallback(async (mode) => {
@@ -18,7 +68,7 @@ export default function CameraModal({ onCapture, onClose }) {
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: mode, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
       streamRef.current = stream;
@@ -40,48 +90,63 @@ export default function CameraModal({ onCapture, onClose }) {
   }, []);
 
   useEffect(() => {
-    startCamera('environment');
+    startCamera('user');
     return () => {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(t => t.stop());
       }
     };
-  }, []);
+  }, [startCamera]);
 
-  const handleCapture = () => {
+  const handleCapturePhasePhoto = () => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     canvas.getContext('2d').drawImage(video, 0, 0);
-    setCaptureDataUrl(canvas.toDataURL('image/jpeg', 0.92));
-    setHasCapture(true);
-    streamRef.current?.getTracks().forEach(t => t.stop());
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      setCapturedPhotos(prev => {
+        const updated = [...prev, { blob, dataUrl }];
+        const nextPhase = cameraPhase + 1;
+        if (nextPhase >= 3) {
+          streamRef.current?.getTracks().forEach(t => t.stop());
+        } else {
+          setCameraPhase(nextPhase);
+        }
+        return updated;
+      });
+    }, 'image/jpeg', 0.92);
   };
 
-  const handleRetake = () => {
-    setHasCapture(false);
-    setCaptureDataUrl(null);
-    startCamera(facingMode);
+  const handleRetakeAll = () => {
+    setCapturedPhotos([]);
+    setCameraPhase(0);
+    startCamera('user');
   };
 
   const handleFlip = () => {
-    const next = facingMode === 'environment' ? 'user' : 'environment';
+    const next = facingMode === 'user' ? 'environment' : 'user';
     setFacingMode(next);
     startCamera(next);
   };
 
-  const handleUse = () => {
-    if (!captureDataUrl) return;
-    const byteStr = atob(captureDataUrl.split(',')[1]);
-    const bytes = new Uint8Array(byteStr.length);
-    for (let i = 0; i < byteStr.length; i++) bytes[i] = byteStr.charCodeAt(i);
-    const blob = new Blob([bytes], { type: 'image/jpeg' });
-    const file = new File([blob], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' });
-    onCapture(file, captureDataUrl);
+  const handleUseAllPhotos = () => {
+    if (capturedPhotos.length < 3) return;
+    const files = capturedPhotos.map((p, i) => {
+      const byteStr = atob(p.dataUrl.split(',')[1]);
+      const bytes = new Uint8Array(byteStr.length);
+      for (let j = 0; j < byteStr.length; j++) bytes[j] = byteStr.charCodeAt(j);
+      const blob = new Blob([bytes], { type: 'image/jpeg' });
+      return new File([blob], `face-${i + 1}-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    });
+    onCapture(files, capturedPhotos.map(p => p.dataUrl));
     onClose();
   };
+
+  const allPhasesCaptured = capturedPhotos.length === 3;
 
   return (
     <div className="camera-overlay" onClick={onClose}>
@@ -93,7 +158,7 @@ export default function CameraModal({ onCapture, onClose }) {
               <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
               <circle cx="12" cy="13" r="4"/>
             </svg>
-            Capture Photo
+            {allPhasesCaptured ? 'All Photos Captured' : `Phase ${cameraPhase + 1}/3 – ${PHASES[cameraPhase]?.label}`}
           </span>
           <button className="camera-close-btn" onClick={onClose} aria-label="Close camera">✕</button>
         </div>
@@ -103,40 +168,63 @@ export default function CameraModal({ onCapture, onClose }) {
             <span className="camera-error-icon">⚠️</span>
             <p>{error}</p>
           </div>
-        ) : hasCapture ? (
-          <div className="camera-preview-wrap">
-            <img src={captureDataUrl} alt="Captured photo" className="camera-preview-img" />
+        ) : allPhasesCaptured ? (
+          <div className="camera-phase-review">
+            <p className="camera-review-title">✓ All 3 photos captured</p>
+            <div className="camera-thumbnails">
+              {capturedPhotos.map((p, i) => (
+                <div key={i} className="camera-thumbnail">
+                  <img src={p.dataUrl} alt={PHASES[i].label} />
+                  <span>{PHASES[i].label}</span>
+                </div>
+              ))}
+            </div>
           </div>
         ) : (
-          <div className="camera-video-wrap">
-            {isLoading && (
-              <div className="camera-loading">
-                <span className="search-spinner" />
-                <span>Starting camera…</span>
+          <>
+            <div className="camera-phase-stepper">
+              {PHASES.map((p, i) => (
+                <div key={i} className={`phase-dot ${i < capturedPhotos.length ? 'done' : i === cameraPhase ? 'active' : ''}`}>
+                  <div className="phase-dot-circle">{i < capturedPhotos.length ? '✓' : i + 1}</div>
+                  <span className="phase-dot-label">{p.label}</span>
+                </div>
+              ))}
+            </div>
+            <div className="camera-video-wrap">
+              {isLoading && (
+                <div className="camera-loading">
+                  <span className="search-spinner" />
+                  <span>Starting camera…</span>
+                </div>
+              )}
+              <div className="camera-frame">
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="camera-video"
+                  style={{ opacity: isLoading ? 0 : 1 }}
+                  onLoadedMetadata={() => setIsLoading(false)}
+                />
+                <FaceGridOverlay phase={cameraPhase} />
+                <div className="face-phase-badge">{PHASES[cameraPhase]?.label}</div>
               </div>
-            )}
-            <video
-              ref={videoRef}
-              autoPlay
-              playsInline
-              muted
-              className="camera-video"
-              style={{ opacity: isLoading ? 0 : 1 }}
-              onLoadedMetadata={() => setIsLoading(false)}
-            />
-          </div>
+            </div>
+            <p className="camera-phase-hint">{PHASES[cameraPhase]?.hint}</p>
+          </>
         )}
 
         <canvas ref={canvasRef} style={{ display: 'none' }} />
 
         <div className="camera-actions">
-          {hasCapture ? (
+          {allPhasesCaptured ? (
             <>
-              <button className="camera-btn secondary" onClick={handleRetake}>
-                ↩ Retake
+              <button className="camera-btn secondary" onClick={handleRetakeAll}>
+                ↩ Retake All
               </button>
-              <button className="camera-btn primary" onClick={handleUse}>
-                ✓ Use This Photo
+              <button className="camera-btn primary" onClick={handleUseAllPhotos}>
+                ✓ Use All Photos
               </button>
             </>
           ) : (
@@ -151,9 +239,9 @@ export default function CameraModal({ onCapture, onClose }) {
               </button>
               <button
                 className="camera-btn capture"
-                onClick={handleCapture}
+                onClick={handleCapturePhasePhoto}
                 disabled={isLoading || !!error}
-                aria-label="Capture photo"
+                aria-label={`Capture ${PHASES[cameraPhase]?.label}`}
               />
               <button className="camera-btn secondary" onClick={onClose}>
                 Cancel
