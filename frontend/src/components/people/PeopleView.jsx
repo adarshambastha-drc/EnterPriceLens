@@ -62,20 +62,14 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
     );
   }
 
-  const downloadImage = async (imageUrl) => {
-    try {
-      const response = await fetch(imageUrl);
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `photo-${Date.now()}.jpg`;
-      a.click();
-      window.URL.revokeObjectURL(url);
-      showToast('✓ Image downloaded', 'success');
-    } catch (err) {
-      showToast('Failed to download image', 'error');
-    }
+  const downloadImage = (imageUrl) => {
+    if (!imageUrl) return;
+    const link = document.createElement('a');
+    link.href = imageUrl;
+    link.download = `photo-${Date.now()}.jpg`;
+    link.target = '_blank';
+    link.click();
+    showToast('✓ Image download started', 'success');
   };
 
   // Gallery View: Show photos of one person
@@ -199,11 +193,8 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                       </button>
                       <button
                         onClick={() => {
-                          const links = paginatedImages.map(img => img.url);
-                          links.forEach((url, idx) => {
-                            setTimeout(() => downloadImage(url), idx * 200);
-                          });
-                          showToast(`✓ Downloading ${paginatedImages.length} photos`, 'success');
+                          paginatedImages.forEach(img => downloadImage(img.url));
+                          showToast(`✓ Started downloading ${paginatedImages.length} photos`, 'success');
                         }}
                         className="download-panel-btn secondary"
                       >
