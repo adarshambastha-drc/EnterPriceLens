@@ -25,10 +25,9 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
   const [editingId, setEditingId] = React.useState(null);
   const [galleryPage, setGalleryPage] = React.useState(1);
   const [viewingImageIndex, setViewingImageIndex] = React.useState(null);
+  const [selectedImage, setSelectedImage] = React.useState(null);
 
-  const IMAGES_PER_ROW = 4;
-  const ROWS_PER_PAGE = 3;
-  const IMAGES_PER_PAGE = IMAGES_PER_ROW * ROWS_PER_PAGE; // 12 images
+  const IMAGES_PER_PAGE = 12;
 
   const classifiedImages = personImages.filter(img => img && img.url);
   const paginatedImages = classifiedImages.slice(0, galleryPage * IMAGES_PER_PAGE);
@@ -63,12 +62,29 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
     );
   }
 
+  const downloadImage = async (imageUrl) => {
+    try {
+      const response = await fetch(imageUrl);
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `photo-${Date.now()}.jpg`;
+      a.click();
+      window.URL.revokeObjectURL(url);
+      showToast('✓ Image downloaded', 'success');
+    } catch (err) {
+      showToast('Failed to download image', 'error');
+    }
+  };
+
   // Gallery View: Show photos of one person
   if (selectedPerson) {
     return (
       <div className="people-page page-fade">
-        <div className="people-content">
-          <div className="people-gallery">
+        <div className="people-gallery-container">
+          <div className="people-gallery-left">
+            <div className="people-gallery">
             <div className="people-gallery-header">
               <button className="people-gallery-back" onClick={goBack} title="Back to people">← Back</button>
 
@@ -128,13 +144,20 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
               </div>
             ) : (
               <>
-                <div className="people-gallery-grid">
+                <div className="people-gallery-grid-small">
                   {paginatedImages.map((img, i) => (
-                    <div key={i} className="people-gallery-img-card" onClick={() => setViewingImageIndex(i)}>
+                    <div
+                      key={i}
+                      className={`people-gallery-thumbnail ${selectedImage === i ? 'selected' : ''}`}
+                      onClick={() => {
+                        setSelectedImage(i);
+                        setViewingImageIndex(i);
+                      }}
+                    >
                       <img
                         src={getOptimizedImageUrl(img.url)}
-                        alt={`Photo of ${selectedPerson.name || 'person'}`}
-                        className="people-gallery-img"
+                        alt={`Photo ${i + 1}`}
+                        className="people-gallery-thumb-img"
                         loading="lazy"
                         decoding="async"
                       />
@@ -143,33 +166,77 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                 </div>
 
                 {hasMore && (
-                  <div style={{ textAlign: 'center', marginTop: '24px' }}>
-                    <button
-                      onClick={() => setGalleryPage(p => p + 1)}
-                      style={{
-                        padding: '10px 20px',
-                        background: 'var(--lime)',
-                        color: '#18110a',
-                        border: 'none',
-                        borderRadius: 'var(--radius-md)',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                        fontSize: '14px',
-                      }}
-                    >
-                      Load More ({paginatedImages.length} / {classifiedImages.length})
-                    </button>
-                  </div>
+                  <button
+                    onClick={() => setGalleryPage(p => p + 1)}
+                    className="people-load-more-btn"
+                  >
+                    Load More ({paginatedImages.length} / {classifiedImages.length})
+                  </button>
                 )}
               </>
             )}
+          </div>
+
+            </div>
+
+            <div className="people-gallery-right">
+              <div className="people-download-panel">
+                <h3 className="download-panel-title">📥 Downloads</h3>
+
+                {selectedImage !== null && classifiedImages[selectedImage] ? (
+                  <div className="download-panel-content">
+                    <img
+                      src={getOptimizedImageUrl(classifiedImages[selectedImage].url)}
+                      alt="Selected"
+                      className="download-panel-preview"
+                    />
+                    <div className="download-panel-info">
+                      <p className="download-panel-label">Photo #{selectedImage + 1}</p>
+                      <button
+                        onClick={() => downloadImage(classifiedImages[selectedImage].url)}
+                        className="download-panel-btn"
+                      >
+                        ⬇️ Download Photo
+                      </button>
+                      <button
+                        onClick={() => {
+                          const links = paginatedImages.map(img => img.url);
+                          links.forEach((url, idx) => {
+                            setTimeout(() => downloadImage(url), idx * 200);
+                          });
+                          showToast(`✓ Downloading ${paginatedImages.length} photos`, 'success');
+                        }}
+                        className="download-panel-btn secondary"
+                      >
+                        📦 Download All
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="download-panel-empty">
+                    <p>Select a photo to download</p>
+                  </div>
+                )}
+
+                <div className="download-panel-stats">
+                  <div className="stat">
+                    <span className="stat-label">Total Photos:</span>
+                    <span className="stat-value">{classifiedImages.length}</span>
+                  </div>
+                  <div className="stat">
+                    <span className="stat-label">Loaded:</span>
+                    <span className="stat-value">{paginatedImages.length}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           {viewingImageIndex !== null && (
             <GalleryViewer
               images={classifiedImages}
               initialIndex={viewingImageIndex}
-              personName={selectedPerson.name || '👤 Unknown'}
+              personName={selectedPerson.name || '👤 Unclustered'}
               onClose={() => setViewingImageIndex(null)}
             />
           )}
