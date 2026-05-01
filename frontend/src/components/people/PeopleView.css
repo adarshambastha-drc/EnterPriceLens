@@ -30,7 +30,7 @@
 
 .people-badge {
   background: var(--lime);
-  color: var(--ink);
+  color: #18110a;
   padding: 4px 12px;
   border-radius: var(--radius-lg);
   font-size: 13px;
@@ -46,7 +46,7 @@
 
 .people-recluster-btn {
   background: var(--lime);
-  color: var(--ink);
+  color: #18110a;
   border: none;
   padding: 10px 20px;
   border-radius: var(--radius-md);
@@ -183,7 +183,7 @@
 .person-card-count {
   display: inline-block;
   background: var(--lime);
-  color: var(--ink);
+  color: #18110a;
   padding: 2px 8px;
   border-radius: var(--radius-sm);
   font-size: 11px;
@@ -220,7 +220,7 @@
 .people-empty-action {
   display: inline-block;
   background: var(--lime);
-  color: var(--ink);
+  color: #18110a;
   padding: 10px 20px;
   border-radius: var(--radius-md);
   text-decoration: none;
@@ -312,21 +312,33 @@
   font-family: var(--font-mono);
 }
 
-/* Reuse explorer grid patterns */
+/* Gallery grid with masonry-like layout for aspect ratio preservation */
 .people-gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  grid-auto-rows: 160px;
+  grid-auto-flow: dense;
 }
 
 .people-gallery-img-card {
-  aspect-ratio: 1;
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 1.5px solid var(--border);
   background: var(--surface-2);
   cursor: pointer;
   transition: all 0.2s;
+  position: relative;
+}
+
+/* Wide images (aspect ratio > 1.2) span 2 columns */
+.people-gallery-img-card[data-aspect="wide"] {
+  grid-column: span 2;
+}
+
+/* Tall images (aspect ratio < 0.8) span 2 rows */
+.people-gallery-img-card[data-aspect="tall"] {
+  grid-row: span 2;
 }
 
 .people-gallery-img-card:hover {

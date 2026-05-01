@@ -22,6 +22,29 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
   } = usePeople({ API_BASE_URL, pineconeKey, cloudinarySecret, session, showToast });
 
   const [editingId, setEditingId] = React.useState(null);
+  const [imageDimensions, setImageDimensions] = React.useState({});
+  const [galleryPage, setGalleryPage] = React.useState(1);
+  const IMAGES_PER_PAGE = 60;
+
+  const getAspectRatio = (url) => {
+    return imageDimensions[url] || 1;
+  };
+
+  const getAspectClass = (url) => {
+    const ratio = getAspectRatio(url);
+    if (ratio > 1.2) return 'wide';
+    if (ratio < 0.8) return 'tall';
+    return '';
+  };
+
+  const handleImageLoad = (url, event) => {
+    const img = event.target;
+    const ratio = img.naturalWidth / img.naturalHeight;
+    setImageDimensions(prev => ({ ...prev, [url]: ratio }));
+  };
+
+  const paginatedImages = personImages.slice(0, galleryPage * IMAGES_PER_PAGE);
+  const hasMore = paginatedImages.length < personImages.length;
 
   if (!session || !pineconeKey || !cloudinarySecret) {
     return (
@@ -98,13 +121,41 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                 <p>No photos found for this person.</p>
               </div>
             ) : (
-              <div className="people-gallery-grid">
-                {personImages.map((img, i) => (
-                  <div key={i} className="people-gallery-img-card" onClick={() => setSelectedImageUrl(img.url)}>
-                    <img src={img.url} alt={`Photo of ${selectedPerson.name || 'person'}`} className="people-gallery-img" />
+              <>
+                <div className="people-gallery-grid">
+                  {paginatedImages.map((img, i) => {
+                    const aspectClass = getAspectClass(img.url);
+                    return (
+                      <div key={i} className={`people-gallery-img-card ${aspectClass ? `data-aspect="${aspectClass}"` : ''}`} onClick={() => setSelectedImageUrl(img.url)}>
+                        <img
+                          src={img.url}
+                          alt={`Photo of ${selectedPerson.name || 'person'}`}
+                          className="people-gallery-img"
+                          onLoad={(e) => handleImageLoad(img.url, e)}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                {hasMore && (
+                  <div style={{ textAlign: 'center', marginTop: '24px' }}>
+                    <button
+                      onClick={() => setGalleryPage(p => p + 1)}
+                      style={{
+                        padding: '10px 20px',
+                        background: 'var(--lime)',
+                        color: '#18110a',
+                        border: 'none',
+                        borderRadius: 'var(--radius-md)',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Load more ({paginatedImages.length} / {personImages.length})
+                    </button>
                   </div>
-                ))}
-              </div>
+                )}
+              </>
             )}
           </div>
         </div>
