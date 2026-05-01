@@ -33,21 +33,12 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
   const paginatedImages = classifiedImages.slice(0, galleryPage * IMAGES_PER_PAGE);
   const hasMore = paginatedImages.length < classifiedImages.length;
 
-  const stripCloudinaryParams = (url) => {
-    if (!url) return url;
-    return url.split('?')[0].split('/c_')[0];
-  };
-
-  const getOptimizedImageUrl = (url) => {
+  const getOptimizedImageUrl = (url, width = 200, quality = 20) => {
     if (!url || url.startsWith('data:')) return url;
-
-    const baseUrl = stripCloudinaryParams(url);
-    const isCloudinary = baseUrl.includes('cloudinary');
-
-    if (isCloudinary) {
-      return `${baseUrl}?w=250&q=20&f=auto`;
-    }
-    return url;
+    if (!url.includes('cloudinary.com')) return url;
+    // Cloudinary needs transformations INSIDE the path after /upload/
+    // e.g. /upload/w_200,q_20,f_auto/ NOT ?w=200&q=20
+    return url.replace('/upload/', `/upload/w_${width},q_${quality},f_auto,c_fill/`);
   };
 
   if (!session || !pineconeKey || !cloudinarySecret) {
@@ -149,7 +140,7 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                       }}
                     >
                       <img
-                        src={getOptimizedImageUrl(img.url)}
+                        src={getOptimizedImageUrl(img.url, 150, 15)}
                         alt={`Photo ${i + 1}`}
                         className="people-gallery-thumb-img"
                         loading="lazy"
@@ -179,7 +170,7 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                 {selectedImage !== null && classifiedImages[selectedImage] ? (
                   <div className="download-panel-content">
                     <img
-                      src={getOptimizedImageUrl(classifiedImages[selectedImage].url)}
+                      src={getOptimizedImageUrl(classifiedImages[selectedImage].url, 250, 30)}
                       alt="Selected"
                       className="download-panel-preview"
                     />

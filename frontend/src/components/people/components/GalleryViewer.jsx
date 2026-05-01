@@ -6,21 +6,10 @@ export default function GalleryViewer({ images, initialIndex, personName, onClos
 
   const currentImage = images[currentIndex];
 
-  const stripCloudinaryParams = (url) => {
-    if (!url) return url;
-    return url.split('?')[0].split('/c_')[0];
-  };
-
   const getOptimizedImageUrl = (url) => {
     if (!url || url.startsWith('data:')) return url;
-
-    const baseUrl = stripCloudinaryParams(url);
-    const isCloudinary = baseUrl.includes('cloudinary');
-
-    if (isCloudinary) {
-      return `${baseUrl}?w=700&q=35&f=auto`;
-    }
-    return url;
+    if (!url.includes('cloudinary.com')) return url;
+    return url.replace('/upload/', '/upload/w_800,q_40,f_auto/');
   };
 
   const handlePrev = () => {
