@@ -25,11 +25,19 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
   const [editingId, setEditingId] = React.useState(null);
   const [galleryPage, setGalleryPage] = React.useState(1);
   const [viewingImageIndex, setViewingImageIndex] = React.useState(null);
-  const IMAGES_PER_PAGE = 5;
+  const IMAGES_PER_PAGE = 12;
 
+  const classifiedImages = personImages.filter(img => img && img.url);
+  const paginatedImages = classifiedImages.slice(0, galleryPage * IMAGES_PER_PAGE);
+  const hasMore = paginatedImages.length < classifiedImages.length;
 
-  const paginatedImages = personImages.slice(0, galleryPage * IMAGES_PER_PAGE);
-  const hasMore = paginatedImages.length < personImages.length;
+  const getOptimizedImageUrl = (url, quality = 'high') => {
+    if (!url) return url;
+    if (url.startsWith('data:')) return url;
+    const separator = url.includes('?') ? '&' : '?';
+    const qualityParam = quality === 'low' ? 'q=50' : 'q=85';
+    return `${url}${separator}${qualityParam}`;
+  };
 
   if (!session || !pineconeKey || !cloudinarySecret) {
     return (
@@ -91,7 +99,7 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                 )}
               </div>
 
-              <span className="people-gallery-count">{personImages.length} photos</span>
+              <span className="people-gallery-count">{classifiedImages.length} photos</span>
             </div>
 
             {error && <div className="people-status-msg error">{error}</div>}
@@ -101,9 +109,9 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                 <div className="people-gallery-loading-spinner" />
                 <p>Loading photos…</p>
               </div>
-            ) : personImages.length === 0 ? (
+            ) : classifiedImages.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '40px', color: 'var(--ink-dim)' }}>
-                <p>No photos found for this person.</p>
+                <p>No classified photos found for this person.</p>
               </div>
             ) : (
               <>
@@ -111,9 +119,10 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                   {paginatedImages.map((img, i) => (
                     <div key={i} className="people-gallery-img-card" onClick={() => setViewingImageIndex(i)}>
                       <img
-                        src={img.url}
+                        src={getOptimizedImageUrl(img.url, 'low')}
                         alt={`Photo of ${selectedPerson.name || 'person'}`}
                         className="people-gallery-img"
+                        loading="lazy"
                       />
                     </div>
                   ))}
@@ -142,7 +151,7 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
 
           {viewingImageIndex !== null && (
             <GalleryViewer
-              images={personImages}
+              images={classifiedImages}
               initialIndex={viewingImageIndex}
               personName={selectedPerson.name || '👤 Unknown'}
               onClose={() => setViewingImageIndex(null)}

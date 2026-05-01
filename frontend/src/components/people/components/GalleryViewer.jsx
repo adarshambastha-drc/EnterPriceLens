@@ -4,10 +4,20 @@ import '../styles/GalleryViewer.css';
 export default function GalleryViewer({ images, initialIndex, personName, onClose }) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex || 0);
   const [preloadedImages, setPreloadedImages] = useState({});
+  const [imageQuality, setImageQuality] = useState({});
 
   const currentImage = images[currentIndex];
 
-  // Preload adjacent images for fast navigation
+  const getOptimizedImageUrl = (url, quality = 'high') => {
+    if (!url) return url;
+    if (url.startsWith('data:')) return url;
+
+    const separator = url.includes('?') ? '&' : '?';
+    const qualityParam = quality === 'low' ? 'q=50' : 'q=85';
+    return `${url}${separator}${qualityParam}`;
+  };
+
+  // Preload adjacent images with quality optimization
   useEffect(() => {
     const indicesToPreload = [
       currentIndex - 1,
@@ -20,6 +30,8 @@ export default function GalleryViewer({ images, initialIndex, personName, onClos
         const img = new Image();
         img.src = images[i].url;
         setPreloadedImages(prev => ({ ...prev, [i]: true }));
+
+        setImageQuality(prev => ({ ...prev, [i]: 'loaded' }));
       }
     });
   }, [currentIndex, images, preloadedImages]);
@@ -70,9 +82,10 @@ export default function GalleryViewer({ images, initialIndex, personName, onClos
         <div className="gallery-viewer-image-container">
           <img
             key={currentImage.url}
-            src={currentImage.url}
+            src={getOptimizedImageUrl(currentImage.url, 'low')}
             alt={`${personName} - ${currentIndex + 1}`}
             className="gallery-viewer-image"
+            loading="lazy"
           />
         </div>
 

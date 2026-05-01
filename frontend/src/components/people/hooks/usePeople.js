@@ -53,7 +53,8 @@ export function usePeople({ API_BASE_URL, pineconeKey, cloudinarySecret, session
         throw new Error(e.detail || 'Failed to fetch images');
       }
       const data = await res.json();
-      setPersonImages(data.images || []);
+      const classified = (data.images || []).filter(img => img && img.url);
+      setPersonImages(classified);
     } catch (err) {
       setError(err.message);
       showToast(`Failed to fetch images: ${err.message}`, 'error');
