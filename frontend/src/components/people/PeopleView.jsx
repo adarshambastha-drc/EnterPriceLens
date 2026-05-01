@@ -175,11 +175,10 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                 )}
               </>
             )}
+            </div>
           </div>
 
-            </div>
-
-            <div className="people-gallery-right">
+          <div className="people-gallery-right">
               <div className="people-download-panel">
                 <h3 className="download-panel-title">📥 Downloads</h3>
 
