@@ -6,7 +6,7 @@ export function useSearch({ API_BASE_URL, pineconeKey, cloudinarySecret, session
   const [queryFile, setQueryFile] = useState(null);
   const [queryPreview, setQueryPreview] = useState(null);
   const [multiCameraFiles, setMultiCameraFiles] = useState(null);
-  const [minScore, setMinScore] = useState(70);
+  const [minScore, setMinScore] = useState(30);
   const [results, setResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
