@@ -140,7 +140,7 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                       }}
                     >
                       <img
-                        src={getOptimizedImageUrl(img.url, 150, 15)}
+                        src={img.thumb_url || getOptimizedImageUrl(img.url, 150, 15)}
                         alt={`Photo ${i + 1}`}
                         className="people-gallery-thumb-img"
                         loading="lazy"
@@ -170,7 +170,7 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                 {selectedImage !== null && classifiedImages[selectedImage] ? (
                   <div className="download-panel-content">
                     <img
-                      src={getOptimizedImageUrl(classifiedImages[selectedImage].url, 250, 30)}
+                      src={classifiedImages[selectedImage].thumb_url || getOptimizedImageUrl(classifiedImages[selectedImage].url, 250, 30)}
                       alt="Selected"
                       className="download-panel-preview"
                     />
