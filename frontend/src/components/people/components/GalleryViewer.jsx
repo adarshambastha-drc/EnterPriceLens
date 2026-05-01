@@ -3,22 +3,24 @@ import '../styles/GalleryViewer.css';
 
 export default function GalleryViewer({ images, initialIndex, personName, onClose }) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex || 0);
-  const [imageLoaded, setImageLoaded] = useState(false);
 
   const currentImage = images[currentIndex];
 
-  const getOptimizedImageUrl = (url, size = 'lightbox') => {
+  const stripCloudinaryParams = (url) => {
     if (!url) return url;
-    if (url.startsWith('data:')) return url;
+    return url.split('?')[0].split('/c_')[0];
+  };
 
-    const sizes = {
-      thumb: 'w=200&q=40&f=auto',
-      gallery: 'w=400&q=50&f=auto',
-      lightbox: 'w=1000&q=75&f=auto',
-    };
+  const getOptimizedImageUrl = (url) => {
+    if (!url || url.startsWith('data:')) return url;
 
-    const separator = url.includes('?') ? '&' : '?';
-    return `${url}${separator}${sizes[size] || sizes.lightbox}`;
+    const baseUrl = stripCloudinaryParams(url);
+    const isCloudinary = baseUrl.includes('cloudinary');
+
+    if (isCloudinary) {
+      return `${baseUrl}?w=700&q=35&f=auto`;
+    }
+    return url;
   };
 
   const handlePrev = () => {
@@ -67,13 +69,14 @@ export default function GalleryViewer({ images, initialIndex, personName, onClos
 
         {/* Image Container */}
         <div className="gallery-viewer-image-container">
-          {!imageLoaded && <div className="gallery-viewer-skeleton" />}
           <img
             key={currentImage.url}
-            src={getOptimizedImageUrl(currentImage.url, 'lightbox')}
+            src={getOptimizedImageUrl(currentImage.url)}
             alt={`${personName} - ${currentIndex + 1}`}
-            className={`gallery-viewer-image ${imageLoaded ? 'loaded' : ''}`}
-            onLoad={() => setImageLoaded(true)}
+            className="gallery-viewer-image"
+            loading="eager"
+            decoding="async"
+            style={{ maxWidth: '90vw', maxHeight: '85vh' }}
           />
         </div>
 

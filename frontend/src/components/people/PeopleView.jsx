@@ -25,9 +25,9 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
   const [editingId, setEditingId] = React.useState(null);
   const [galleryPage, setGalleryPage] = React.useState(1);
   const [viewingImageIndex, setViewingImageIndex] = React.useState(null);
-  const [loadedImages, setLoadedImages] = React.useState(new Set());
-  const IMAGES_PER_PAGE = 8;
+  const IMAGES_PER_PAGE = 3;
   const observerRef = React.useRef(null);
+  const loadTimeoutRef = React.useRef(null);
 
   const classifiedImages = personImages.filter(img => img && img.url);
   const paginatedImages = classifiedImages.slice(0, galleryPage * IMAGES_PER_PAGE);
@@ -38,27 +38,34 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
     const observer = new IntersectionObserver(
       entries => {
         if (entries[0].isIntersecting && galleryPage * IMAGES_PER_PAGE < classifiedImages.length) {
-          setGalleryPage(p => p + 1);
+          if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
+          loadTimeoutRef.current = setTimeout(() => setGalleryPage(p => p + 1), 200);
         }
       },
-      { threshold: 0.1 }
+      { threshold: 0.01 }
     );
     if (observerRef.current) observer.observe(observerRef.current);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
+    };
   }, [hasMore, galleryPage, classifiedImages.length]);
 
-  const getOptimizedImageUrl = (url, size = 'thumb') => {
+  const stripCloudinaryParams = (url) => {
     if (!url) return url;
-    if (url.startsWith('data:')) return url;
+    return url.split('?')[0].split('/c_')[0];
+  };
 
-    const sizes = {
-      thumb: 'w=200&q=40&f=auto',
-      gallery: 'w=400&q=50&f=auto',
-      lightbox: 'w=1000&q=75&f=auto',
-    };
+  const getOptimizedImageUrl = (url) => {
+    if (!url || url.startsWith('data:')) return url;
 
-    const separator = url.includes('?') ? '&' : '?';
-    return `${url}${separator}${sizes[size] || sizes.gallery}`;
+    const baseUrl = stripCloudinaryParams(url);
+    const isCloudinary = baseUrl.includes('cloudinary');
+
+    if (isCloudinary) {
+      return `${baseUrl}?w=300&q=25&f=auto`;
+    }
+    return url;
   };
 
   if (!session || !pineconeKey || !cloudinarySecret) {
@@ -141,16 +148,17 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                 <div className="people-gallery-grid">
                   {paginatedImages.map((img, i) => (
                     <div key={i} className="people-gallery-img-card" onClick={() => setViewingImageIndex(i)}>
-                      <div className="people-gallery-img-skeleton">
-                        {!loadedImages.has(i) && <div className="people-gallery-img-placeholder" />}
-                        <img
-                          src={getOptimizedImageUrl(img.url, 'gallery')}
-                          alt={`Photo of ${selectedPerson.name || 'person'}`}
-                          className="people-gallery-img"
-                          loading="lazy"
-                          onLoad={() => setLoadedImages(prev => new Set([...prev, i]))}
-                        />
-                      </div>
+                      <img
+                        src={getOptimizedImageUrl(img.url, 'gallery')}
+                        alt={`Photo of ${selectedPerson.name || 'person'}`}
+                        className={`people-gallery-img ${loadedImages.has(i) ? 'loaded' : ''}`}
+                        loading="lazy"
+                        onLoad={() => setLoadedImages(prev => new Set([...prev, i]))}
+                        style={{
+                          backgroundImage: `url('${getPlaceholderDataUrl()}')`,
+                          backgroundSize: 'cover',
+                        }}
+                      />
                     </div>
                   ))}
                 </div>
