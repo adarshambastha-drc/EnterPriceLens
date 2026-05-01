@@ -44,6 +44,7 @@ export default function Navbar({
           {session && (
             <>
               {showFiles && <button className={`nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 Files</button>}
+              {showFiles && <button className={`nav-link${activeTab==='people'?' active':''}`} onClick={() => nav('people')}>👥 People</button>}
               <button className={`nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
               {isAdmin && <button className={`nav-link${activeTab==='admin'?' active':''}`} onClick={() => nav('admin')}>🛡️ Admin</button>}
             </>
@@ -76,6 +77,7 @@ export default function Navbar({
             {session && (
               <>
                 {showFiles && <button className={`mobile-nav-link${activeTab==='explorer'?' active':''}`} onClick={() => nav('explorer')}>📂 My Files</button>}
+                {showFiles && <button className={`mobile-nav-link${activeTab==='people'?' active':''}`} onClick={() => nav('people')}>👥 People</button>}
                 <button className={`mobile-nav-link${activeTab==='settings'?' active':''}`} onClick={() => nav('settings')}>⚙️ Settings</button>
                 {isAdmin && <button className={`mobile-nav-link${activeTab==='admin'?' active':''}`} onClick={() => nav('admin')}>🛡️ Admin</button>}
               </>

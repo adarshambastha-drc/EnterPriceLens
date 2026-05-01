@@ -12,6 +12,7 @@ import Settings     from './components/settings/Settings';
 import Blog         from './components/blog/Blog';
 import Docs         from './components/docs/Docs';
 import FileExplorer from './components/explorer/FileExplorer';
+import PeopleView   from './components/people/PeopleView';
 import AdminPage    from './components/admin/AdminPage';
 
 import Navbar          from './components/layouts/Navbar';
@@ -134,6 +135,7 @@ function AppShell({ session, pineconeKey, setPineconeKey, cloudinarySecret, setC
         {activeTab === 'blog'     && <Blog     onNavigate={nav} highlightId={blogHighlightId} onHighlightConsumed={() => setBlogHighlightId(null)} />}
         {activeTab === 'docs'     && <Docs     onNavigate={nav} />}
         {activeTab === 'explorer' && session && <FileExplorer session={session} API_BASE_URL={API_BASE_URL} pineconeKey={effectivePinecone} cloudinarySecret={effectiveCloudinary} setSelectedImageUrl={setSelectedImageUrl} />}
+        {activeTab === 'people'   && session && <PeopleView session={session} API_BASE_URL={API_BASE_URL} pineconeKey={effectivePinecone} cloudinarySecret={effectiveCloudinary} setSelectedImageUrl={setSelectedImageUrl} showToast={showToast} />}
         {activeTab === 'settings' && session && <Settings session={session} API_BASE_URL={API_BASE_URL} pineconeKey={pineconeKey} setPineconeKey={setPineconeKey} cloudinarySecret={cloudinarySecret} setCloudinarySecret={setCloudinarySecret} onNavigate={nav} onAvatarUpdate={setSavedAvatarUrl} onNameUpdate={setSavedDisplayName} onAccountDeleted={() => { setSavedAvatarUrl(''); setSavedDisplayName(''); setPineconeKey(''); setCloudinarySecret(''); nav('home'); }} />}
         {activeTab === 'admin'    && session && isAdmin && <AdminPage session={session} />}
       </main>
