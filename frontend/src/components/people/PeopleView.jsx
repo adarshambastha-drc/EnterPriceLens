@@ -231,7 +231,6 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
             />
           )}
         </div>
-      </div>
     );
   }
 
