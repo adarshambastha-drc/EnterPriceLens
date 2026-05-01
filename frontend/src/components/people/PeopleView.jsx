@@ -1,5 +1,6 @@
 import React from 'react';
 import { usePeople } from './hooks/usePeople';
+import GalleryViewer from './components/GalleryViewer';
 import './PeopleView.css';
 
 export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudinarySecret, setSelectedImageUrl, showToast }) {
@@ -23,6 +24,7 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
 
   const [editingId, setEditingId] = React.useState(null);
   const [galleryPage, setGalleryPage] = React.useState(1);
+  const [viewingImageIndex, setViewingImageIndex] = React.useState(null);
   const IMAGES_PER_PAGE = 5;
 
 
@@ -107,7 +109,7 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
               <>
                 <div className="people-gallery-grid">
                   {paginatedImages.map((img, i) => (
-                    <div key={i} className="people-gallery-img-card" onClick={() => setSelectedImageUrl(img.url)}>
+                    <div key={i} className="people-gallery-img-card" onClick={() => setViewingImageIndex(i)}>
                       <img
                         src={img.url}
                         alt={`Photo of ${selectedPerson.name || 'person'}`}
@@ -137,6 +139,15 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
               </>
             )}
           </div>
+
+          {viewingImageIndex !== null && (
+            <GalleryViewer
+              images={personImages}
+              initialIndex={viewingImageIndex}
+              personName={selectedPerson.name || '👤 Unknown'}
+              onClose={() => setViewingImageIndex(null)}
+            />
+          )}
         </div>
       </div>
     );
