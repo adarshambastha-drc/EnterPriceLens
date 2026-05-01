@@ -25,31 +25,14 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
   const [editingId, setEditingId] = React.useState(null);
   const [galleryPage, setGalleryPage] = React.useState(1);
   const [viewingImageIndex, setViewingImageIndex] = React.useState(null);
-  const IMAGES_PER_PAGE = 3;
-  const observerRef = React.useRef(null);
-  const loadTimeoutRef = React.useRef(null);
+
+  const IMAGES_PER_ROW = 4;
+  const ROWS_PER_PAGE = 3;
+  const IMAGES_PER_PAGE = IMAGES_PER_ROW * ROWS_PER_PAGE; // 12 images
 
   const classifiedImages = personImages.filter(img => img && img.url);
   const paginatedImages = classifiedImages.slice(0, galleryPage * IMAGES_PER_PAGE);
   const hasMore = paginatedImages.length < classifiedImages.length;
-
-  React.useEffect(() => {
-    if (!hasMore) return;
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries[0].isIntersecting && galleryPage * IMAGES_PER_PAGE < classifiedImages.length) {
-          if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
-          loadTimeoutRef.current = setTimeout(() => setGalleryPage(p => p + 1), 200);
-        }
-      },
-      { threshold: 0.01 }
-    );
-    if (observerRef.current) observer.observe(observerRef.current);
-    return () => {
-      observer.disconnect();
-      if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
-    };
-  }, [hasMore, galleryPage, classifiedImages.length]);
 
   const stripCloudinaryParams = (url) => {
     if (!url) return url;
@@ -63,7 +46,7 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
     const isCloudinary = baseUrl.includes('cloudinary');
 
     if (isCloudinary) {
-      return `${baseUrl}?w=300&q=25&f=auto`;
+      return `${baseUrl}?w=250&q=20&f=auto`;
     }
     return url;
   };
@@ -158,7 +141,26 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                     </div>
                   ))}
                 </div>
-                {hasMore && <div ref={observerRef} style={{ height: '20px', marginTop: '20px' }} />}
+
+                {hasMore && (
+                  <div style={{ textAlign: 'center', marginTop: '24px' }}>
+                    <button
+                      onClick={() => setGalleryPage(p => p + 1)}
+                      style={{
+                        padding: '10px 20px',
+                        background: 'var(--lime)',
+                        color: '#18110a',
+                        border: 'none',
+                        borderRadius: 'var(--radius-md)',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                        fontSize: '14px',
+                      }}
+                    >
+                      Load More ({paginatedImages.length} / {classifiedImages.length})
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </div>
