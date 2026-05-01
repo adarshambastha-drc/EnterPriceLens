@@ -25,14 +25,12 @@ export default function GalleryViewer({ images, initialIndex, personName, onClos
 
   const handlePrev = () => {
     if (currentIndex > 0) {
-      setImageLoaded(false);
       setCurrentIndex(currentIndex - 1);
     }
   };
 
   const handleNext = () => {
     if (currentIndex < images.length - 1) {
-      setImageLoaded(false);
       setCurrentIndex(currentIndex + 1);
     }
   };
