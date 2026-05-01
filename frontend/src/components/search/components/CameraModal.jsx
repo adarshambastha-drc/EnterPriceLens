@@ -2,14 +2,15 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { useFaceDetector } from '../hooks/useFaceDetector';
 
 const PHASES = [
-  { label: 'Front Face', hint: 'Look straight at the camera. Fit your face in the oval.', arrow: null },
-  { label: 'Left Side', hint: 'Turn your head slowly to the left.', arrow: 'left' },
-  { label: 'Right Side', hint: 'Turn your head slowly to the right.', arrow: 'right' },
+  { label: 'Front Face', hint: '📸 Look straight at the camera. Center your face in the frame. Captures in 2 seconds…', arrow: null },
+  { label: 'Left Side', hint: '📸 Turn your head to the LEFT until cheek is visible. Keep eyes open. Captures in 2 seconds…', arrow: 'left' },
+  { label: 'Right Side', hint: '📸 Turn your head to the RIGHT until cheek is visible. Keep eyes open. Captures in 2 seconds…', arrow: 'right' },
 ];
 
 function FaceGridOverlay({ phase }) {
   const arrow = PHASES[phase]?.arrow;
-  const maskId = `oval-mask-${phase}`;
+  const maskId = `face-guide-${phase}`;
+
   return (
     <svg
       className="face-grid-overlay"
@@ -19,27 +20,53 @@ function FaceGridOverlay({ phase }) {
       <defs>
         <mask id={maskId}>
           <rect width="320" height="240" fill="white" />
-          <ellipse cx="160" cy="112" rx="70" ry="90" fill="black" />
+          {/* Larger oval mask: rx=100, ry=110 (was 70x90) */}
+          <ellipse cx="160" cy="120" rx="100" ry="110" fill="black" />
         </mask>
       </defs>
-      <rect width="320" height="240" fill="rgba(0,0,0,0.48)" mask={`url(#${maskId})`} />
-      <ellipse cx="160" cy="112" rx="70" ry="90" fill="none" stroke="rgba(255,255,255,0.92)" strokeWidth="2.5" />
+
+      {/* Darkened outer area */}
+      <rect width="320" height="240" fill="rgba(0,0,0,0.52)" mask={`url(#${maskId})`} />
+
+      {/* Main guide oval (larger, more flexible) */}
+      <ellipse cx="160" cy="120" rx="100" ry="110" fill="none" stroke="rgba(255,255,255,0.88)" strokeWidth="3" />
+
+      {/* Center reticle for front face alignment */}
+      <line x1="152" y1="118" x2="168" y2="118" stroke="rgba(255,255,255,0.6)" strokeWidth="2" />
+      <line x1="160" y1="110" x2="160" y2="126" stroke="rgba(255,255,255,0.6)" strokeWidth="2" />
+      <circle cx="160" cy="120" r="3" fill="rgba(255,255,255,0.4)" />
+
+      {/* Corner guides (unchanged) */}
       <path d="M52 12 L12 12 L12 52" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
       <path d="M268 12 L308 12 L308 52" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
       <path d="M52 228 L12 228 L12 188" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
       <path d="M268 228 L308 228 L308 188" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
-      <line x1="154" y1="110" x2="166" y2="110" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" />
-      <line x1="160" y1="104" x2="160" y2="116" stroke="rgba(255,255,255,0.5)" strokeWidth="1.5" />
+
+      {/* Directional guidance: LEFT SIDE */}
       {arrow === 'left' && (
         <g>
-          <polygon points="22,112 44,98 44,126" fill="white" opacity="0.88" />
-          <line x1="44" y1="112" x2="70" y2="112" stroke="white" strokeWidth="2.5" opacity="0.6" strokeLinecap="round" />
+          {/* Large arrow pointing LEFT from right side to left side */}
+          <defs>
+            <marker id="arrowHeadLeft" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+              <polygon points="0 0, 10 3, 0 6" fill="white" opacity="0.9" />
+            </marker>
+          </defs>
+          <line x1="280" y1="120" x2="80" y2="120" stroke="white" strokeWidth="3" opacity="0.8" markerEnd="url(#arrowHeadLeft)" strokeLinecap="round" />
+          <text x="160" y="95" textAnchor="middle" fill="white" fontSize="14" fontWeight="600" opacity="0.9">← Turn Left</text>
         </g>
       )}
+
+      {/* Directional guidance: RIGHT SIDE */}
       {arrow === 'right' && (
         <g>
-          <polygon points="298,112 276,98 276,126" fill="white" opacity="0.88" />
-          <line x1="276" y1="112" x2="250" y2="112" stroke="white" strokeWidth="2.5" opacity="0.6" strokeLinecap="round" />
+          {/* Large arrow pointing RIGHT from left side to right side */}
+          <defs>
+            <marker id="arrowHeadRight" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+              <polygon points="0 0, 10 3, 0 6" fill="white" opacity="0.9" />
+            </marker>
+          </defs>
+          <line x1="40" y1="120" x2="240" y2="120" stroke="white" strokeWidth="3" opacity="0.8" markerEnd="url(#arrowHeadRight)" strokeLinecap="round" />
+          <text x="160" y="95" textAnchor="middle" fill="white" fontSize="14" fontWeight="600" opacity="0.9">Turn Right →</text>
         </g>
       )}
     </svg>
