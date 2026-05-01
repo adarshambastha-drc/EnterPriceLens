@@ -3,47 +3,34 @@ import '../styles/GalleryViewer.css';
 
 export default function GalleryViewer({ images, initialIndex, personName, onClose }) {
   const [currentIndex, setCurrentIndex] = useState(initialIndex || 0);
-  const [preloadedImages, setPreloadedImages] = useState({});
-  const [imageQuality, setImageQuality] = useState({});
+  const [imageLoaded, setImageLoaded] = useState(false);
 
   const currentImage = images[currentIndex];
 
-  const getOptimizedImageUrl = (url, quality = 'high') => {
+  const getOptimizedImageUrl = (url, size = 'lightbox') => {
     if (!url) return url;
     if (url.startsWith('data:')) return url;
 
+    const sizes = {
+      thumb: 'w=200&q=40&f=auto',
+      gallery: 'w=400&q=50&f=auto',
+      lightbox: 'w=1000&q=75&f=auto',
+    };
+
     const separator = url.includes('?') ? '&' : '?';
-    const qualityParam = quality === 'low' ? 'q=50' : 'q=85';
-    return `${url}${separator}${qualityParam}`;
+    return `${url}${separator}${sizes[size] || sizes.lightbox}`;
   };
-
-  // Preload adjacent images with quality optimization
-  useEffect(() => {
-    const indicesToPreload = [
-      currentIndex - 1,
-      currentIndex,
-      currentIndex + 1,
-    ].filter(i => i >= 0 && i < images.length);
-
-    indicesToPreload.forEach(i => {
-      if (!preloadedImages[i]) {
-        const img = new Image();
-        img.src = images[i].url;
-        setPreloadedImages(prev => ({ ...prev, [i]: true }));
-
-        setImageQuality(prev => ({ ...prev, [i]: 'loaded' }));
-      }
-    });
-  }, [currentIndex, images, preloadedImages]);
 
   const handlePrev = () => {
     if (currentIndex > 0) {
+      setImageLoaded(false);
       setCurrentIndex(currentIndex - 1);
     }
   };
 
   const handleNext = () => {
     if (currentIndex < images.length - 1) {
+      setImageLoaded(false);
       setCurrentIndex(currentIndex + 1);
     }
   };
@@ -80,12 +67,13 @@ export default function GalleryViewer({ images, initialIndex, personName, onClos
 
         {/* Image Container */}
         <div className="gallery-viewer-image-container">
+          {!imageLoaded && <div className="gallery-viewer-skeleton" />}
           <img
             key={currentImage.url}
-            src={getOptimizedImageUrl(currentImage.url, 'low')}
+            src={getOptimizedImageUrl(currentImage.url, 'lightbox')}
             alt={`${personName} - ${currentIndex + 1}`}
-            className="gallery-viewer-image"
-            loading="lazy"
+            className={`gallery-viewer-image ${imageLoaded ? 'loaded' : ''}`}
+            onLoad={() => setImageLoaded(true)}
           />
         </div>
 

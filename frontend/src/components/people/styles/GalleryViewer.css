@@ -76,6 +76,16 @@
   justify-content: center;
   overflow: hidden;
   background: #000;
+  position: relative;
+}
+
+.gallery-viewer-skeleton {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.05) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  z-index: 1;
 }
 
 .gallery-viewer-image {
@@ -86,6 +96,17 @@
   image-rendering: crisp-edges;
   backface-visibility: hidden;
   -webkit-font-smoothing: antialiased;
+  position: relative;
+  z-index: 2;
+}
+
+.gallery-viewer-image.loaded {
+  opacity: 1;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 @keyframes slideIn {

@@ -296,6 +296,7 @@
   font-size: 24px;
   font-weight: 700;
   color: var(--ink);
+  background: var(--surface);
   padding: 4px 8px;
   border: 2px solid var(--lime);
   border-radius: var(--radius-sm);
@@ -303,9 +304,14 @@
   max-width: 300px;
 }
 
+.people-rename-input::placeholder {
+  color: var(--ink-dim);
+}
+
 .people-rename-input:focus {
   outline: none;
   box-shadow: 0 0 0 3px rgba(201, 246, 60, 0.2);
+  background: var(--surface);
 }
 
 .people-gallery-count {
@@ -363,6 +369,26 @@
   border-radius: 50%;
   animation: spin 0.6s linear infinite;
   margin-bottom: 12px;
+}
+
+.people-gallery-img-skeleton {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--surface-2);
+}
+
+.people-gallery-img-placeholder {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--surface-2) 0%, rgba(201, 246, 60, 0.05) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 /* Mobile responsiveness */

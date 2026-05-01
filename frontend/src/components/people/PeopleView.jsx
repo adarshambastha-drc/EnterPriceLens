@@ -25,18 +25,40 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
   const [editingId, setEditingId] = React.useState(null);
   const [galleryPage, setGalleryPage] = React.useState(1);
   const [viewingImageIndex, setViewingImageIndex] = React.useState(null);
-  const IMAGES_PER_PAGE = 12;
+  const [loadedImages, setLoadedImages] = React.useState(new Set());
+  const IMAGES_PER_PAGE = 8;
+  const observerRef = React.useRef(null);
 
   const classifiedImages = personImages.filter(img => img && img.url);
   const paginatedImages = classifiedImages.slice(0, galleryPage * IMAGES_PER_PAGE);
   const hasMore = paginatedImages.length < classifiedImages.length;
 
-  const getOptimizedImageUrl = (url, quality = 'high') => {
+  React.useEffect(() => {
+    if (!hasMore) return;
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries[0].isIntersecting && galleryPage * IMAGES_PER_PAGE < classifiedImages.length) {
+          setGalleryPage(p => p + 1);
+        }
+      },
+      { threshold: 0.1 }
+    );
+    if (observerRef.current) observer.observe(observerRef.current);
+    return () => observer.disconnect();
+  }, [hasMore, galleryPage, classifiedImages.length]);
+
+  const getOptimizedImageUrl = (url, size = 'thumb') => {
     if (!url) return url;
     if (url.startsWith('data:')) return url;
+
+    const sizes = {
+      thumb: 'w=200&q=40&f=auto',
+      gallery: 'w=400&q=50&f=auto',
+      lightbox: 'w=1000&q=75&f=auto',
+    };
+
     const separator = url.includes('?') ? '&' : '?';
-    const qualityParam = quality === 'low' ? 'q=50' : 'q=85';
-    return `${url}${separator}${qualityParam}`;
+    return `${url}${separator}${sizes[size] || sizes.gallery}`;
   };
 
   if (!session || !pineconeKey || !cloudinarySecret) {
@@ -84,10 +106,11 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                       }
                     }}
                     autoFocus
+                    placeholder="Enter name"
                   />
                 ) : (
                   <>
-                    <span className="people-gallery-name">{selectedPerson.name || '👤 Unknown'}</span>
+                    <span className="people-gallery-name">{selectedPerson.name || '👤 Unclustered'}</span>
                     <button
                       className="people-gallery-edit-btn"
                       onClick={() => setEditingId(selectedPerson.cluster_id)}
@@ -118,33 +141,20 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                 <div className="people-gallery-grid">
                   {paginatedImages.map((img, i) => (
                     <div key={i} className="people-gallery-img-card" onClick={() => setViewingImageIndex(i)}>
-                      <img
-                        src={getOptimizedImageUrl(img.url, 'low')}
-                        alt={`Photo of ${selectedPerson.name || 'person'}`}
-                        className="people-gallery-img"
-                        loading="lazy"
-                      />
+                      <div className="people-gallery-img-skeleton">
+                        {!loadedImages.has(i) && <div className="people-gallery-img-placeholder" />}
+                        <img
+                          src={getOptimizedImageUrl(img.url, 'gallery')}
+                          alt={`Photo of ${selectedPerson.name || 'person'}`}
+                          className="people-gallery-img"
+                          loading="lazy"
+                          onLoad={() => setLoadedImages(prev => new Set([...prev, i]))}
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>
-                {hasMore && (
-                  <div style={{ textAlign: 'center', marginTop: '24px' }}>
-                    <button
-                      onClick={() => setGalleryPage(p => p + 1)}
-                      style={{
-                        padding: '10px 20px',
-                        background: 'var(--lime)',
-                        color: '#18110a',
-                        border: 'none',
-                        borderRadius: 'var(--radius-md)',
-                        fontWeight: '600',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      Load more ({paginatedImages.length} / {personImages.length})
-                    </button>
-                  </div>
-                )}
+                {hasMore && <div ref={observerRef} style={{ height: '20px', marginTop: '20px' }} />}
               </>
             )}
           </div>
@@ -234,7 +244,7 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                 </div>
                 <div className="person-card-info">
                   <div className={`person-card-name ${!person.name ? 'unnamed' : ''}`}>
-                    {person.name || 'Unknown'}
+                    {person.name || 'Unclustered'}
                   </div>
                   <span className="person-card-count">{person.face_count} photos</span>
                 </div>
