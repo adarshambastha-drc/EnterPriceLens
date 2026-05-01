@@ -149,15 +149,11 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                   {paginatedImages.map((img, i) => (
                     <div key={i} className="people-gallery-img-card" onClick={() => setViewingImageIndex(i)}>
                       <img
-                        src={getOptimizedImageUrl(img.url, 'gallery')}
+                        src={getOptimizedImageUrl(img.url)}
                         alt={`Photo of ${selectedPerson.name || 'person'}`}
-                        className={`people-gallery-img ${loadedImages.has(i) ? 'loaded' : ''}`}
+                        className="people-gallery-img"
                         loading="lazy"
-                        onLoad={() => setLoadedImages(prev => new Set([...prev, i]))}
-                        style={{
-                          backgroundImage: `url('${getPlaceholderDataUrl()}')`,
-                          backgroundSize: 'cover',
-                        }}
+                        decoding="async"
                       />
                     </div>
                   ))}
