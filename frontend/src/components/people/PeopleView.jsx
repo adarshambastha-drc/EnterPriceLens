@@ -63,39 +63,87 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
     );
   }
 
-  const downloadImage = (imageUrl) => {
-    if (!imageUrl) return;
+  // The browser ignores the `download` attribute on cross-origin <a> hrefs,
+  // so a naive link click just opens the image in a new tab. Fetch the bytes
+  // ourselves and trigger the download from a blob URL — this saves to disk
+  // regardless of origin. If the fetch fails (e.g. CORS), fall back to
+  // Cloudinary's `fl_attachment` flag which forces a Content-Disposition
+  // attachment header server-side.
+  const triggerBlobDownload = (blobUrl, filename) => {
     const link = document.createElement('a');
-    link.href = imageUrl;
-    link.download = `photo-${Date.now()}.jpg`;
-    link.target = '_blank';
+    link.href = blobUrl;
+    link.download = filename;
+    document.body.appendChild(link);
     link.click();
-    showToast('✓ Image download started', 'success');
+    document.body.removeChild(link);
   };
 
-  // Stagger downloads so the browser doesn't suppress sibling downloads as
-  // a popup-blocker false positive.
+  const cloudinaryAttachmentUrl = (url) => {
+    if (!url || !url.includes('/upload/')) return url;
+    return url.replace('/upload/', '/upload/fl_attachment/');
+  };
+
+  const downloadImage = async (imageUrl, filename) => {
+    if (!imageUrl) return;
+    const name = filename || `photo-${Date.now()}.jpg`;
+    try {
+      const res = await fetch(imageUrl, { mode: 'cors', credentials: 'omit' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      triggerBlobDownload(blobUrl, name);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+      showToast('✓ Image downloaded', 'success');
+    } catch {
+      const link = document.createElement('a');
+      link.href = cloudinaryAttachmentUrl(imageUrl);
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast('✓ Image download started', 'success');
+    }
+  };
+
+  // Sequentially fetch each image and trigger one save per file. Using
+  // fetch+blob (rather than naked anchor clicks) lets every photo actually
+  // land on disk; the small await between iterations keeps the UI thread
+  // responsive on large selections.
   const downloadSelected = async () => {
     const indices = Array.from(selectedIndices).sort((a, b) => a - b);
     if (indices.length === 0) return;
-    showToast(`✓ Downloading ${indices.length} photo${indices.length === 1 ? '' : 's'}…`, 'success');
+    showToast(`Downloading ${indices.length} photo${indices.length === 1 ? '' : 's'}…`, 'info');
+    let successCount = 0;
     for (let i = 0; i < indices.length; i++) {
       const img = classifiedImages[indices[i]];
       if (!img?.url) continue;
-      const link = document.createElement('a');
-      link.href = img.url;
-      link.download = `photo-${Date.now()}-${i + 1}.jpg`;
-      link.target = '_blank';
-      link.click();
-      // ~120ms gap is enough for Chrome/Firefox to treat each as a user-gesture
-      // continuation rather than batch them.
-      await new Promise(r => setTimeout(r, 120));
+      const filename = `photo-${Date.now()}-${i + 1}.jpg`;
+      try {
+        const res = await fetch(img.url, { mode: 'cors', credentials: 'omit' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        triggerBlobDownload(blobUrl, filename);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+        successCount++;
+      } catch {
+        const link = document.createElement('a');
+        link.href = cloudinaryAttachmentUrl(img.url);
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        successCount++;
+      }
+      await new Promise(r => setTimeout(r, 80));
     }
+    showToast(`✓ Saved ${successCount} photo${successCount === 1 ? '' : 's'}`, 'success');
   };
 
   const handleThumbClick = (e, i) => {
     if (e.shiftKey && anchorIndex !== null) {
       // Range select: add every index between anchor and i (inclusive).
+      e.preventDefault();
       const lo = Math.min(anchorIndex, i);
       const hi = Math.max(anchorIndex, i);
       setSelectedIndices(prev => {
@@ -105,7 +153,8 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
       });
       setPreviewIndex(i);
     } else if (e.ctrlKey || e.metaKey) {
-      // Toggle without disturbing the rest of the selection.
+      // Toggle this photo in the selection without opening the lightbox.
+      e.preventDefault();
       setSelectedIndices(prev => {
         const next = new Set(prev);
         if (next.has(i)) next.delete(i); else next.add(i);
@@ -114,20 +163,9 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
       setAnchorIndex(i);
       setPreviewIndex(i);
     } else {
-      // Plain click: toggle this photo. Acts as "select" the first click,
-      // "deselect" if it was the only one selected.
-      setSelectedIndices(prev => {
-        const next = new Set(prev);
-        if (next.has(i) && next.size === 1) {
-          next.delete(i);
-        } else {
-          next.clear();
-          next.add(i);
-        }
-        return next;
-      });
-      setAnchorIndex(i);
-      setPreviewIndex(i);
+      // Plain click opens the lightbox. Selection is unchanged so the user
+      // can keep building one across multiple inspections.
+      setViewingImageIndex(i);
     }
   };
 
@@ -221,7 +259,7 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                   <span className="people-gallery-selection-info">
                     {selectionCount > 0
                       ? `${selectionCount} selected`
-                      : 'Click to select • Shift-click for range • Ctrl/⌘-click to toggle'}
+                      : 'Click to view • Ctrl/⌘-click to select • Shift-click for range'}
                   </span>
                   <div className="people-gallery-toolbar-actions">
                     <button
@@ -251,6 +289,7 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                         key={i}
                         className={`people-gallery-thumbnail ${isSelected ? 'selected' : ''}`}
                         onClick={(e) => handleThumbClick(e, i)}
+                        title="Click to view • Ctrl/⌘-click to select"
                       >
                         <img
                           src={img.thumb_url || getOptimizedImageUrl(img.url, 150, 15)}
@@ -259,23 +298,9 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                           loading="lazy"
                           decoding="async"
                         />
-                        <span
-                          className={`people-gallery-thumb-check ${isSelected ? 'on' : ''}`}
-                          aria-hidden
-                        >
-                          {isSelected ? '✓' : ''}
-                        </span>
-                        <button
-                          type="button"
-                          className="people-gallery-thumb-view"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setViewingImageIndex(i);
-                          }}
-                          title="View full image"
-                        >
-                          👁
-                        </button>
+                        {isSelected && (
+                          <span className="people-gallery-thumb-check on" aria-hidden>✓</span>
+                        )}
                       </div>
                     );
                   })}
