@@ -25,13 +25,23 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
   const [editingId, setEditingId] = React.useState(null);
   const [galleryPage, setGalleryPage] = React.useState(1);
   const [viewingImageIndex, setViewingImageIndex] = React.useState(null);
-  const [selectedImage, setSelectedImage] = React.useState(null);
+  const [selectedIndices, setSelectedIndices] = React.useState(() => new Set());
+  const [anchorIndex, setAnchorIndex] = React.useState(null);
+  const [previewIndex, setPreviewIndex] = React.useState(null);
 
   const IMAGES_PER_PAGE = 12;
 
   const classifiedImages = personImages.filter(img => img && img.url);
   const paginatedImages = classifiedImages.slice(0, galleryPage * IMAGES_PER_PAGE);
   const hasMore = paginatedImages.length < classifiedImages.length;
+
+  // Reset selection state when the active person changes — stale indices from
+  // a previous cluster would point at the wrong photos.
+  React.useEffect(() => {
+    setSelectedIndices(new Set());
+    setAnchorIndex(null);
+    setPreviewIndex(null);
+  }, [selectedPerson?.cluster_id]);
 
   const getOptimizedImageUrl = (url, width = 200, quality = 20) => {
     if (!url || url.startsWith('data:')) return url;
@@ -62,6 +72,84 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
     link.click();
     showToast('✓ Image download started', 'success');
   };
+
+  // Stagger downloads so the browser doesn't suppress sibling downloads as
+  // a popup-blocker false positive.
+  const downloadSelected = async () => {
+    const indices = Array.from(selectedIndices).sort((a, b) => a - b);
+    if (indices.length === 0) return;
+    showToast(`✓ Downloading ${indices.length} photo${indices.length === 1 ? '' : 's'}…`, 'success');
+    for (let i = 0; i < indices.length; i++) {
+      const img = classifiedImages[indices[i]];
+      if (!img?.url) continue;
+      const link = document.createElement('a');
+      link.href = img.url;
+      link.download = `photo-${Date.now()}-${i + 1}.jpg`;
+      link.target = '_blank';
+      link.click();
+      // ~120ms gap is enough for Chrome/Firefox to treat each as a user-gesture
+      // continuation rather than batch them.
+      await new Promise(r => setTimeout(r, 120));
+    }
+  };
+
+  const handleThumbClick = (e, i) => {
+    if (e.shiftKey && anchorIndex !== null) {
+      // Range select: add every index between anchor and i (inclusive).
+      const lo = Math.min(anchorIndex, i);
+      const hi = Math.max(anchorIndex, i);
+      setSelectedIndices(prev => {
+        const next = new Set(prev);
+        for (let k = lo; k <= hi; k++) next.add(k);
+        return next;
+      });
+      setPreviewIndex(i);
+    } else if (e.ctrlKey || e.metaKey) {
+      // Toggle without disturbing the rest of the selection.
+      setSelectedIndices(prev => {
+        const next = new Set(prev);
+        if (next.has(i)) next.delete(i); else next.add(i);
+        return next;
+      });
+      setAnchorIndex(i);
+      setPreviewIndex(i);
+    } else {
+      // Plain click: toggle this photo. Acts as "select" the first click,
+      // "deselect" if it was the only one selected.
+      setSelectedIndices(prev => {
+        const next = new Set(prev);
+        if (next.has(i) && next.size === 1) {
+          next.delete(i);
+        } else {
+          next.clear();
+          next.add(i);
+        }
+        return next;
+      });
+      setAnchorIndex(i);
+      setPreviewIndex(i);
+    }
+  };
+
+  const selectAllVisible = () => {
+    setSelectedIndices(prev => {
+      const next = new Set(prev);
+      for (let k = 0; k < paginatedImages.length; k++) next.add(k);
+      return next;
+    });
+    if (paginatedImages.length > 0) {
+      setAnchorIndex(0);
+      setPreviewIndex(0);
+    }
+  };
+
+  const clearSelection = () => {
+    setSelectedIndices(new Set());
+    setAnchorIndex(null);
+    setPreviewIndex(null);
+  };
+
+  const selectionCount = selectedIndices.size;
 
   // Gallery View: Show photos of one person
   if (selectedPerson) {
@@ -129,25 +217,68 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
               </div>
             ) : (
               <>
-                <div className="people-gallery-grid-small">
-                  {paginatedImages.map((img, i) => (
-                    <div
-                      key={i}
-                      className={`people-gallery-thumbnail ${selectedImage === i ? 'selected' : ''}`}
-                      onClick={() => {
-                        setSelectedImage(i);
-                        setViewingImageIndex(i);
-                      }}
+                <div className="people-gallery-toolbar">
+                  <span className="people-gallery-selection-info">
+                    {selectionCount > 0
+                      ? `${selectionCount} selected`
+                      : 'Click to select • Shift-click for range • Ctrl/⌘-click to toggle'}
+                  </span>
+                  <div className="people-gallery-toolbar-actions">
+                    <button
+                      type="button"
+                      className="people-gallery-toolbar-btn"
+                      onClick={selectAllVisible}
+                      disabled={paginatedImages.length === 0}
                     >
-                      <img
-                        src={img.thumb_url || getOptimizedImageUrl(img.url, 150, 15)}
-                        alt={`Photo ${i + 1}`}
-                        className="people-gallery-thumb-img"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </div>
-                  ))}
+                      Select Visible
+                    </button>
+                    <button
+                      type="button"
+                      className="people-gallery-toolbar-btn"
+                      onClick={clearSelection}
+                      disabled={selectionCount === 0}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div className="people-gallery-grid-small">
+                  {paginatedImages.map((img, i) => {
+                    const isSelected = selectedIndices.has(i);
+                    return (
+                      <div
+                        key={i}
+                        className={`people-gallery-thumbnail ${isSelected ? 'selected' : ''}`}
+                        onClick={(e) => handleThumbClick(e, i)}
+                      >
+                        <img
+                          src={img.thumb_url || getOptimizedImageUrl(img.url, 150, 15)}
+                          alt={`Photo ${i + 1}`}
+                          className="people-gallery-thumb-img"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                        <span
+                          className={`people-gallery-thumb-check ${isSelected ? 'on' : ''}`}
+                          aria-hidden
+                        >
+                          {isSelected ? '✓' : ''}
+                        </span>
+                        <button
+                          type="button"
+                          className="people-gallery-thumb-view"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setViewingImageIndex(i);
+                          }}
+                          title="View full image"
+                        >
+                          👁
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {hasMore && (
@@ -167,35 +298,50 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
               <div className="people-download-panel">
                 <h3 className="download-panel-title">📥 Downloads</h3>
 
-                {selectedImage !== null && classifiedImages[selectedImage] ? (
-                  <div className="download-panel-content">
-                    <img
-                      src={classifiedImages[selectedImage].thumb_url || getOptimizedImageUrl(classifiedImages[selectedImage].url, 250, 30)}
-                      alt="Selected"
-                      className="download-panel-preview"
-                    />
-                    <div className="download-panel-info">
-                      <p className="download-panel-label">Photo #{selectedImage + 1}</p>
-                      <button
-                        onClick={() => downloadImage(classifiedImages[selectedImage].url)}
-                        className="download-panel-btn"
-                      >
-                        ⬇️ Download Photo
-                      </button>
-                      <button
-                        onClick={() => {
-                          paginatedImages.forEach(img => downloadImage(img.url));
-                          showToast(`✓ Started downloading ${paginatedImages.length} photos`, 'success');
-                        }}
-                        className="download-panel-btn secondary"
-                      >
-                        📦 Download All
-                      </button>
-                    </div>
+                {selectionCount === 0 ? (
+                  <div className="download-panel-empty">
+                    <p>Click photos in the gallery to select them, then download.</p>
                   </div>
                 ) : (
-                  <div className="download-panel-empty">
-                    <p>Select a photo to download</p>
+                  <div className="download-panel-content">
+                    {previewIndex !== null && classifiedImages[previewIndex] && (
+                      <img
+                        src={classifiedImages[previewIndex].thumb_url || getOptimizedImageUrl(classifiedImages[previewIndex].url, 250, 30)}
+                        alt="Selected preview"
+                        className="download-panel-preview"
+                      />
+                    )}
+                    <div className="download-panel-info">
+                      <p className="download-panel-label">
+                        {selectionCount === 1
+                          ? `Photo #${(previewIndex ?? Array.from(selectedIndices)[0]) + 1}`
+                          : `${selectionCount} photos selected`}
+                      </p>
+                      {selectionCount === 1 ? (
+                        <button
+                          onClick={() => {
+                            const idx = previewIndex ?? Array.from(selectedIndices)[0];
+                            downloadImage(classifiedImages[idx].url);
+                          }}
+                          className="download-panel-btn"
+                        >
+                          ⬇️ Download Photo
+                        </button>
+                      ) : (
+                        <button
+                          onClick={downloadSelected}
+                          className="download-panel-btn"
+                        >
+                          ⬇️ Download {selectionCount} Selected
+                        </button>
+                      )}
+                      <button
+                        onClick={clearSelection}
+                        className="download-panel-btn secondary"
+                      >
+                        Clear Selection
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -207,6 +353,10 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
                   <div className="stat">
                     <span className="stat-label">Loaded:</span>
                     <span className="stat-value">{paginatedImages.length}</span>
+                  </div>
+                  <div className="stat">
+                    <span className="stat-label">Selected:</span>
+                    <span className="stat-value">{selectionCount}</span>
                   </div>
                 </div>
               </div>
