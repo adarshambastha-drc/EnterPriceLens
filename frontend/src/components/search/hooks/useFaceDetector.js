@@ -43,10 +43,11 @@ export function useFaceDetector() {
   const computeYaw = useCallback((landmarks) => {
     if (!landmarks || landmarks.length < 48) return null;
 
-    const leftEyeOuter = landmarks[36];   // left outer corner
+    const leftEyeOuter = landmarks[36];   // left outer corner (image-space)
     const leftEyeInner = landmarks[39];   // left inner corner
     const rightEyeInner = landmarks[42];  // right inner corner
     const rightEyeOuter = landmarks[45];  // right outer corner
+    const noseTip = landmarks[30];        // tip of nose
 
     const leftWidth = Math.hypot(
       leftEyeInner.x - leftEyeOuter.x,
@@ -59,8 +60,23 @@ export function useFaceDetector() {
 
     const ratio = leftWidth / rightWidth;
 
-    if (ratio > 1.38) return 'left';
-    if (ratio < 0.72) return 'right';
+    // Secondary signal: nose offset from the eye-pair midpoint, normalised
+    // by the eye span. When the head turns, the nose tip shifts off-center
+    // toward the side the face is turned away from. This catches moderate
+    // turns earlier than eye-width ratio alone, before the detector loses
+    // the profile-angled face.
+    const eyeMidX = (leftEyeOuter.x + rightEyeOuter.x) / 2;
+    const eyeSpan = Math.max(1, rightEyeOuter.x - leftEyeOuter.x);
+    const noseOffset = (noseTip.x - eyeMidX) / eyeSpan;
+
+    // Thresholds relaxed from 1.38/0.72 → 1.15/0.87 so a comfortable
+    // head turn (~15-20°) triggers capture before the face becomes too
+    // profile for the tiny detector to track.
+    const turnedLeft  = ratio > 1.15 || noseOffset < -0.08;
+    const turnedRight = ratio < 0.87 || noseOffset > 0.08;
+
+    if (turnedLeft && !turnedRight) return 'left';
+    if (turnedRight && !turnedLeft) return 'right';
     return 'front';
   }, []);
 
