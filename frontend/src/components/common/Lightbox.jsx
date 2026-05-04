@@ -8,9 +8,19 @@ export function Lightbox({ imageUrl, onClose }) {
     const handleWheel = (e) => {
       setZoomScale(p => Math.min(Math.max(p + (e.deltaY < 0 ? 0.15 : -0.15), 0.5), 5));
     };
+    const handleKey = (e) => {
+      if (e.key === 'Escape' && imageUrl) {
+        e.stopPropagation();
+        onClose?.();
+      }
+    };
     window.addEventListener('wheel', handleWheel);
-    return () => window.removeEventListener('wheel', handleWheel);
-  }, []);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [imageUrl, onClose]);
 
   if (!imageUrl) return null;
 

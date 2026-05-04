@@ -7,6 +7,23 @@ export default function ExplorerMain({ state, actions, setSelectedImageUrl }) {
   const { loadImages, setDeleteImgTarget, toggleSelectionMode, toggleImageSelect,
           rangeSelect, selectAll, clearSelection, bulkDelete, bulkDownload, setBulkDeleteConfirm } = actions;
 
+  // Esc clears the active selection. Skipped when an input is focused or any
+  // overlay (lightbox / delete-confirm modal / etc.) is on screen — those
+  // own the Escape key while they're open.
+  React.useEffect(() => {
+    const handleKey = (e) => {
+      if (e.key !== 'Escape') return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (document.querySelector('.lightbox-overlay, .modal-overlay')) return;
+      if (selectedUrls.size > 0) {
+        clearSelection();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [selectedUrls, clearSelection]);
+
   if (!selectedFolder) {
     return (
       <div className="explorer-no-folder">

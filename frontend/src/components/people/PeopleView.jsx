@@ -43,6 +43,27 @@ export default function PeopleView({ session, API_BASE_URL, pineconeKey, cloudin
     setPreviewIndex(null);
   }, [selectedPerson?.cluster_id]);
 
+  // Esc clears the current selection — but stay out of the way when the
+  // lightbox is open (its own listener closes it) or when the user is in
+  // the middle of typing (rename input / any focused field).
+  React.useEffect(() => {
+    if (!selectedPerson) return;
+    const handleKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (viewingImageIndex !== null) return;
+      if (editingId !== null) return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (selectedIndices.size > 0) {
+        setSelectedIndices(new Set());
+        setAnchorIndex(null);
+        setPreviewIndex(null);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [selectedPerson, viewingImageIndex, editingId, selectedIndices]);
+
   const getOptimizedImageUrl = (url, width = 200, quality = 20) => {
     if (!url || url.startsWith('data:')) return url;
     if (!url.includes('cloudinary.com')) return url;
