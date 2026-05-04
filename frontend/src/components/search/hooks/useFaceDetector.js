@@ -8,6 +8,12 @@ export function useFaceDetector() {
   const [error, setError] = useState(null);
   const rafRef = useRef(null);
   const positionsRef = useRef([]);
+  // Identity token for the current detection loop. Stale loops (e.g. one
+  // mid-await when stopDetection is called) compare against this token and
+  // bail out instead of scheduling another rAF — fixes the bug where the
+  // previous phase's feedback ("Turn your face LEFT") kept appearing after
+  // advancing to the next phase.
+  const loopTokenRef = useRef(null);
 
   useEffect(() => {
     const loadModels = async () => {
@@ -134,7 +140,17 @@ export function useFaceDetector() {
 
       const sizeRatio = box.height / frameHeight;
       const sizeOk = sizeRatio > 0.22;
-      const centered = Math.abs(cx - 0.5) < 0.15 && Math.abs(cy - 0.5) < 0.15;
+      // Replaced strict point-centering with oval containment. The SVG guide
+      // oval is at (160,120) with rx=100, ry=110 in a 320x240 viewBox, i.e.
+      // rx≈0.3125, ry≈0.4583 in normalised coords. A face is "in oval" when
+      // its center sits inside that ellipse. Slack of 1.0 keeps the boundary
+      // forgiving — anywhere visibly inside the oval counts as good.
+      const ovalDx = (cx - 0.5) / 0.3125;
+      const ovalDy = (cy - 0.5) / 0.4583;
+      const inOval = (ovalDx * ovalDx + ovalDy * ovalDy) <= 1.0;
+      // Kept as `centered` for downstream compatibility, but it now means
+      // "face is inside the guide oval" — not "nose at the center reticle".
+      const centered = inOval;
       const yaw = computeYaw(landmarks);
       const stable = computeStability(cx, cy);
 
@@ -146,7 +162,7 @@ export function useFaceDetector() {
         if (!sizeOk) {
           feedback = '📏 Move closer to the camera';
         } else if (!centered) {
-          feedback = '🎯 Move your face to center';
+          feedback = '🎯 Move your face inside the oval';
         } else if (!stable) {
           feedback = '✋ Hold still — capturing in 2s...';
         } else {
@@ -195,6 +211,17 @@ export function useFaceDetector() {
   const startDetection = useCallback((videoEl, onFrame, currentPhase = 0) => {
     if (!modelsLoaded) return;
 
+    // Cancel any pending frame from a previous startDetection call.
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
+    // Issue a fresh token. Older loops still mid-await will compare against
+    // this and exit instead of pushing stale feedback.
+    const myToken = Symbol('detect-loop');
+    loopTokenRef.current = myToken;
+
     const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
       navigator.userAgent
     );
@@ -205,13 +232,17 @@ export function useFaceDetector() {
     const detectionInterval = isMobile ? 2 : 1;
 
     const loop = async () => {
+      if (loopTokenRef.current !== myToken) return;
       if (frameCount % detectionInterval === 0) {
         const result = await detectFace(videoEl, currentPhase);
+        // Phase may have advanced while detectFace was awaiting.
+        if (loopTokenRef.current !== myToken) return;
         if (onFrame) {
           onFrame(result);
         }
       }
       frameCount++;
+      if (loopTokenRef.current !== myToken) return;
       rafRef.current = requestAnimationFrame(loop);
     };
 
@@ -223,6 +254,7 @@ export function useFaceDetector() {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    loopTokenRef.current = null;
     positionsRef.current = [];
   }, []);
 

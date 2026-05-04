@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { useFaceDetector } from '../hooks/useFaceDetector';
 
 const PHASES = [
-  { label: 'Front Face', hint: '📸 Look straight at the camera. Center your face in the frame. Captures in 2 seconds…', arrow: null },
+  { label: 'Front Face', hint: '📸 Look straight at the camera. Keep your face inside the oval. Captures in 2 seconds…', arrow: null },
   { label: 'Left Side', hint: '📸 Turn your head to the LEFT until cheek is visible. Keep eyes open. Captures in 2 seconds…', arrow: 'left' },
   { label: 'Right Side', hint: '📸 Turn your head to the RIGHT until cheek is visible. Keep eyes open. Captures in 2 seconds…', arrow: 'right' },
 ];
@@ -30,11 +30,6 @@ function FaceGridOverlay({ phase }) {
 
       {/* Main guide oval (larger, more flexible) */}
       <ellipse cx="160" cy="120" rx="100" ry="110" fill="none" stroke="rgba(255,255,255,0.88)" strokeWidth="3" />
-
-      {/* Center reticle for front face alignment */}
-      <line x1="152" y1="118" x2="168" y2="118" stroke="rgba(255,255,255,0.6)" strokeWidth="2" />
-      <line x1="160" y1="110" x2="160" y2="126" stroke="rgba(255,255,255,0.6)" strokeWidth="2" />
-      <circle cx="160" cy="120" r="3" fill="rgba(255,255,255,0.4)" />
 
       {/* Corner guides (unchanged) */}
       <path d="M52 12 L12 12 L12 52" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" />
