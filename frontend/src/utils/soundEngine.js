@@ -4,7 +4,7 @@ export const setSndMuted = (val) => { _sndMuted = val; };
 
 export const snd = (() => {
   let ctx = null;
-  const getCtx = () => { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); return ctx; };
+  const getCtx = () => { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); return ctx; };
   const tone = (f, type='sine', dur=0.08, vol=0.13) => {
     if (_sndMuted) return;
     try {

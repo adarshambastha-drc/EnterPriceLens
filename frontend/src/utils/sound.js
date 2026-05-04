@@ -3,6 +3,7 @@ let _ctx = null;
 
 function getCtx() {
   if (!_ctx) _ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (_ctx.state === 'suspended') _ctx.resume();
   return _ctx;
 }
 

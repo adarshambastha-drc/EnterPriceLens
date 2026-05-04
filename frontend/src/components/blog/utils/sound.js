@@ -3,6 +3,7 @@ const snd = (() => {
   let ctx = null;
   const getCtx = () => {
     if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
     return ctx;
   };
   const play = (f, type='sine', dur=0.08, vol=0.13) => {

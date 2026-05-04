@@ -136,7 +136,19 @@ export function useUpload({ API_BASE_URL, pineconeKey, cloudinarySecret, session
     let aborted = false;
     let abortReason = '';
 
-    const sendChunk = async (chunk) => {
+    // XHR gives us upload.onprogress events every ~50 ms as bytes transmit.
+    // We track bytes per chunk index so parallel in-flight chunks both
+    // contribute to the bar rather than only updating at completion.
+    const totalBytes = resized.reduce((sum, f) => sum + f.size, 0) || 1;
+    const bytesConfirmed = { value: 0 };  // bytes from fully completed chunks
+    const bytesInFlight  = {};            // chunkIdx → bytes sent so far in XHR
+
+    const refreshProgress = () => {
+      const inFlight = Object.values(bytesInFlight).reduce((s, b) => s + b, 0);
+      setUploadProgress(Math.min(95, Math.round(((bytesConfirmed.value + inFlight) / totalBytes) * 95)));
+    };
+
+    const sendChunk = (chunk, chunkIdx) => new Promise((resolve, reject) => {
       const fd = new FormData();
       for (const file of chunk) fd.append('files', file);
       fd.append('folder_name', categoryName);
@@ -144,19 +156,34 @@ export function useUpload({ API_BASE_URL, pineconeKey, cloudinarySecret, session
       fd.append('user_pinecone_key', pineconeKey || '');
       fd.append('user_cloudinary_url', cloudinarySecret || '');
       fd.append('user_id', session?.user?.id || '');
-      const res = await fetch(`${API_BASE_URL}/api/upload`, { method: 'POST', body: fd });
-      if (!res.ok) {
-        let errMsg = 'Upload failed.';
-        try { const e = await res.json(); errMsg = e.detail || errMsg; } catch { /* ignore */ }
-        if (res.status === 413 || errMsg.toLowerCase().includes('large')) {
-          for (const f of chunk) skipped.push({ name: f.name, reason: 'Too large' });
-          return;
+
+      bytesInFlight[chunkIdx] = 0;
+      const xhr = new XMLHttpRequest();
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) { bytesInFlight[chunkIdx] = e.loaded; refreshProgress(); }
+      };
+      xhr.onload = () => {
+        delete bytesInFlight[chunkIdx];
+        if (xhr.status >= 200 && xhr.status < 300) {
+          bytesConfirmed.value += chunk.reduce((s, f) => s + f.size, 0);
+          done += chunk.length;
+          refreshProgress();
+          resolve();
+        } else {
+          let errMsg = 'Upload failed.';
+          try { const e = JSON.parse(xhr.responseText); errMsg = e.detail || errMsg; } catch { /* ignore */ }
+          if (xhr.status === 413 || errMsg.toLowerCase().includes('large')) {
+            for (const f of chunk) skipped.push({ name: f.name, reason: 'Too large' });
+            resolve();
+          } else {
+            reject(new Error(errMsg));
+          }
         }
-        throw new Error(errMsg);
-      }
-      done += chunk.length;
-      setUploadProgress(Math.min(95, Math.round(((done + skipped.length) / total) * 95)));
-    };
+      };
+      xhr.onerror = () => { delete bytesInFlight[chunkIdx]; reject(new Error('Network error')); };
+      xhr.open('POST', `${API_BASE_URL}/api/upload`);
+      xhr.send(fd);
+    });
 
     // Run up to MAX_PARALLEL_CHUNKS chunks in parallel, queuing the rest.
     const runChunkPool = async () => {
@@ -164,9 +191,9 @@ export function useUpload({ API_BASE_URL, pineconeKey, cloudinarySecret, session
       const workers = [];
       const launch = async () => {
         while (next < chunks.length && !aborted) {
-          const myChunk = chunks[next++];
+          const idx = next++;
           try {
-            await sendChunk(myChunk);
+            await sendChunk(chunks[idx], idx);
           } catch (err) {
             aborted = true;
             abortReason = err.message;
