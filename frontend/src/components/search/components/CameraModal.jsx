@@ -2,9 +2,9 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { useFaceDetector } from '../hooks/useFaceDetector';
 
 const PHASES = [
-  { label: 'Front Face', hint: '📸 Look straight at the camera. Keep your face inside the oval. Captures in 2 seconds…', arrow: null },
-  { label: 'Left Side', hint: '📸 Turn your head to the LEFT until cheek is visible. Keep eyes open. Captures in 2 seconds…', arrow: 'left' },
-  { label: 'Right Side', hint: '📸 Turn your head to the RIGHT until cheek is visible. Keep eyes open. Captures in 2 seconds…', arrow: 'right' },
+  { label: 'Front Face', hint: '📸 Look straight at the camera with your face inside the oval, then tap Capture.', arrow: null },
+  { label: 'Left Side', hint: '📸 Turn your head to the LEFT until your cheek is visible, then tap Capture.', arrow: 'left' },
+  { label: 'Right Side', hint: '📸 Turn your head to the RIGHT until your cheek is visible, then tap Capture.', arrow: 'right' },
 ];
 
 function FaceGridOverlay({ phase }) {
@@ -68,29 +68,6 @@ function FaceGridOverlay({ phase }) {
   );
 }
 
-function CountdownRing({ countdownSecs }) {
-  const circumference = 2 * Math.PI * 45;
-  const offset = circumference * (1 - countdownSecs / 2);
-
-  return (
-    <div className="face-countdown-ring">
-      <svg width="120" height="120" viewBox="0 0 120 120">
-        <circle cx="60" cy="60" r="45" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="3" />
-        <circle
-          cx="60"
-          cy="60"
-          r="45"
-          fill="none"
-          stroke="rgba(201,246,60,0.9)"
-          strokeWidth="3"
-          style={{ strokeDasharray: circumference, strokeDashoffset: offset, transition: 'stroke-dashoffset 0.1s linear' }}
-        />
-      </svg>
-      <div className="face-countdown-text">{Math.ceil(countdownSecs)}</div>
-    </div>
-  );
-}
-
 export default function CameraModal({ onCapture, onClose }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
@@ -103,7 +80,6 @@ export default function CameraModal({ onCapture, onClose }) {
   const [capturedPhotos, setCapturedPhotos] = useState([]);
   const [error, setError] = useState(null);
   const [faceStatus, setFaceStatus] = useState(null);
-  const [countdownSecs, setCountdownSecs] = useState(null);
   const [isCapturing, setIsCapturing] = useState(false);
 
   const { modelsLoaded, error: modelError, startDetection, stopDetection } = useFaceDetector();
@@ -164,18 +140,6 @@ export default function CameraModal({ onCapture, onClose }) {
     };
   }, [startCamera, stopDetection]);
 
-  const checkPhaseConditions = useCallback((status, phase) => {
-    if (!status || !status.detected) return false;
-    if (phase === 0) {
-      return status.centered && status.sizeOk && status.stable && status.yaw === 'front';
-    } else if (phase === 1) {
-      return status.yaw === 'left' && status.detected;
-    } else if (phase === 2) {
-      return status.yaw === 'right' && status.detected;
-    }
-    return false;
-  }, []);
-
   const captureFrame = useCallback(() => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
@@ -209,7 +173,6 @@ export default function CameraModal({ onCapture, onClose }) {
       } else {
         setCameraPhase(nextPhase);
         setFaceStatus(null);
-        setCountdownSecs(null);
       }
 
       setIsCapturing(false);
@@ -220,58 +183,18 @@ export default function CameraModal({ onCapture, onClose }) {
   useEffect(() => {
     if (!modelsLoaded || !videoRef.current) return;
 
-    let countdownInterval = null;
-    let countdownStartTime = null;
-    let conditionsMetTime = null;
-
+    // Detection runs for positioning feedback only — capture is manual.
     const handleFrameResult = (status) => {
       if (!status) return;
-
       setFaceStatus(status);
-
-      const phaseConditionsMet = checkPhaseConditions(status, cameraPhase);
-
-      if (phaseConditionsMet) {
-        if (!conditionsMetTime) {
-          conditionsMetTime = Date.now();
-          countdownStartTime = Date.now();
-
-          countdownInterval = setInterval(() => {
-            const elapsedSecs = (Date.now() - countdownStartTime) / 1000;
-            const remaining = Math.max(0, 2 - elapsedSecs);
-
-            if (remaining <= 0) {
-              clearInterval(countdownInterval);
-              handleAutoCapture();
-            } else {
-              setCountdownSecs(remaining);
-            }
-          }, 50);
-        }
-      } else {
-        if (countdownInterval) {
-          clearInterval(countdownInterval);
-          countdownInterval = null;
-          conditionsMetTime = null;
-          countdownStartTime = null;
-          setCountdownSecs(null);
-        }
-      }
     };
 
     startDetection(videoRef.current, handleFrameResult, cameraPhase);
 
     return () => {
-      if (countdownInterval) {
-        clearInterval(countdownInterval);
-      }
       stopDetection();
     };
-  }, [modelsLoaded, cameraPhase, checkPhaseConditions, startDetection, stopDetection, handleAutoCapture]);
-
-  const handleCapturePhasePhoto = () => {
-    handleAutoCapture();
-  };
+  }, [modelsLoaded, cameraPhase, startDetection, stopDetection]);
 
   const handleManualCapture = () => {
     if (!isCapturing) {
@@ -283,7 +206,6 @@ export default function CameraModal({ onCapture, onClose }) {
     setCapturedPhotos([]);
     setCameraPhase(0);
     setFaceStatus(null);
-    setCountdownSecs(null);
     startCamera('user');
   };
 
@@ -302,11 +224,7 @@ export default function CameraModal({ onCapture, onClose }) {
   };
 
   const allPhasesCaptured = capturedPhotos.length === 3;
-  const statusColor = faceStatus?.detected
-    ? countdownSecs !== null
-      ? 'ready'
-      : 'detected'
-    : 'error';
+  const statusColor = faceStatus?.detected ? 'detected' : 'error';
 
   return (
     <div className="camera-overlay" onClick={onClose}>
@@ -376,8 +294,6 @@ export default function CameraModal({ onCapture, onClose }) {
                   </div>
                 )}
 
-                {countdownSecs !== null && <CountdownRing countdownSecs={countdownSecs} />}
-
                 <div className="face-phase-badge">{PHASES[cameraPhase]?.label}</div>
 
                 {faceStatus && (
@@ -413,25 +329,14 @@ export default function CameraModal({ onCapture, onClose }) {
               >
                 ⟳ Flip
               </button>
-              {modelsLoaded ? (
-                <>
-                  <button
-                    className="camera-btn secondary"
-                    onClick={handleManualCapture}
-                    disabled={isLoading || !!error || isCapturing}
-                    title="Manually capture current frame"
-                  >
-                    📸 Capture
-                  </button>
-                </>
-              ) : (
-                <button
-                  className="camera-btn capture"
-                  onClick={handleCapturePhasePhoto}
-                  disabled={isLoading || !!error}
-                  aria-label={`Capture ${PHASES[cameraPhase]?.label}`}
-                />
-              )}
+              <button
+                className="camera-btn primary"
+                onClick={handleManualCapture}
+                disabled={isLoading || !!error || isCapturing}
+                title={`Capture ${PHASES[cameraPhase]?.label}`}
+              >
+                📸 Capture {PHASES[cameraPhase]?.label}
+              </button>
               <button className="camera-btn secondary" onClick={onClose}>
                 Cancel
               </button>

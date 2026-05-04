@@ -156,39 +156,34 @@ export function useFaceDetector() {
 
       let feedback = '';
 
-      // Phase-specific instructions
+      // Phase-specific positioning hints. Capture is manual — these guide
+      // the user but never trigger a capture themselves.
       if (currentPhase === 0) {
         // Front face phase
         if (!sizeOk) {
           feedback = '📏 Move closer to the camera';
         } else if (!centered) {
           feedback = '🎯 Move your face inside the oval';
-        } else if (!stable) {
-          feedback = '✋ Hold still — capturing in 2s...';
         } else {
-          feedback = '✅ Perfect! Capturing...';
+          feedback = '✅ Looking good — tap Capture';
         }
       } else if (currentPhase === 1) {
         // Left turn phase
         if (!sizeOk) {
           feedback = '📏 Move closer to the camera';
         } else if (yaw !== 'left') {
-          feedback = '⬅️ Turn your face to the LEFT';
-        } else if (!stable) {
-          feedback = '✋ Hold still — capturing...';
+          feedback = '⬅️ Turn your face to the LEFT, then tap Capture';
         } else {
-          feedback = '✅ Perfect! Capturing...';
+          feedback = '✅ Good left angle — tap Capture';
         }
       } else if (currentPhase === 2) {
         // Right turn phase
         if (!sizeOk) {
           feedback = '📏 Move closer to the camera';
         } else if (yaw !== 'right') {
-          feedback = '➡️ Turn your face to the RIGHT';
-        } else if (!stable) {
-          feedback = '✋ Hold still — capturing...';
+          feedback = '➡️ Turn your face to the RIGHT, then tap Capture';
         } else {
-          feedback = '✅ Perfect! Capturing...';
+          feedback = '✅ Good right angle — tap Capture';
         }
       }
 
