@@ -23,6 +23,7 @@ export function useExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecr
   // Multi-select
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedUrls, setSelectedUrls] = useState(new Set());
+  const [anchorUrl, setAnchorUrl] = useState(null);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false);
 
@@ -68,12 +69,13 @@ export function useExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecr
 
   const handleSelectFolder = (folder) => {
     setSelectedFolder(folder); setNextCursor(''); setHasMore(false); loadImages(folder.folder_name);
-    setSelectionMode(false); setSelectedUrls(new Set()); setBulkDeleteConfirm(false);
+    setSelectionMode(false); setSelectedUrls(new Set()); setAnchorUrl(null); setBulkDeleteConfirm(false);
   };
 
   const toggleSelectionMode = () => {
     setSelectionMode(prev => !prev);
     setSelectedUrls(new Set());
+    setAnchorUrl(null);
     setBulkDeleteConfirm(false);
   };
 
@@ -83,16 +85,45 @@ export function useExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecr
       if (next.has(img.url)) { next.delete(img.url); } else { next.add(img.url); }
       return next;
     });
+    setAnchorUrl(img.url);
     setBulkDeleteConfirm(false);
+  };
+
+  // Shift+click extends selection between the previous anchor and the
+  // currently-clicked image (inclusive). Works regardless of whether the
+  // explicit selection-mode toggle is on, so a user can build a selection
+  // straight from the gallery without entering a special mode first.
+  const rangeSelect = (img) => {
+    setBulkDeleteConfirm(false);
+    if (!anchorUrl) {
+      setSelectedUrls(prev => new Set(prev).add(img.url));
+      setAnchorUrl(img.url);
+      return;
+    }
+    const anchorIdx = images.findIndex(it => it.url === anchorUrl);
+    const targetIdx = images.findIndex(it => it.url === img.url);
+    if (anchorIdx === -1 || targetIdx === -1) {
+      setSelectedUrls(prev => new Set(prev).add(img.url));
+      return;
+    }
+    const lo = Math.min(anchorIdx, targetIdx);
+    const hi = Math.max(anchorIdx, targetIdx);
+    setSelectedUrls(prev => {
+      const next = new Set(prev);
+      for (let k = lo; k <= hi; k++) next.add(images[k].url);
+      return next;
+    });
   };
 
   const selectAll = () => {
     setSelectedUrls(new Set(images.map(img => img.url)));
+    setAnchorUrl(images[0]?.url || null);
     setBulkDeleteConfirm(false);
   };
 
   const clearSelection = () => {
     setSelectedUrls(new Set());
+    setAnchorUrl(null);
     setBulkDeleteConfirm(false);
   };
 
@@ -116,6 +147,7 @@ export function useExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecr
       } catch { /* continue on individual failure */ }
     }
     setSelectedUrls(new Set());
+    setAnchorUrl(null);
     setSelectionMode(false);
     setIsBulkDeleting(false);
     setBulkDeleteConfirm(false);
@@ -127,20 +159,34 @@ export function useExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecr
     if (!toDownload.length) return;
     showToast(`⬇️ Downloading ${toDownload.length} image${toDownload.length !== 1 ? 's' : ''}…`);
     for (const img of toDownload) {
+      const filename = (img.public_id || img.url).split('/').pop() || `image-${Date.now()}.jpg`;
       try {
-        const res = await fetch(img.url);
+        const res = await fetch(img.url, { mode: 'cors', credentials: 'omit' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = (img.public_id || img.url).split('/').pop() || 'image.jpg';
+        a.href = blobUrl;
+        a.download = filename;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        URL.revokeObjectURL(a.href);
-        await new Promise(r => setTimeout(r, 200));
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
       } catch {
-        window.open(img.url, '_blank');
+        // CORS blocked the fetch — fall back to Cloudinary's `fl_attachment`
+        // flag, which forces a Content-Disposition: attachment response so
+        // the browser saves the file instead of opening a new tab.
+        const fallback = img.url.includes('/upload/')
+          ? img.url.replace('/upload/', '/upload/fl_attachment/')
+          : img.url;
+        const a = document.createElement('a');
+        a.href = fallback;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
       }
+      await new Promise(r => setTimeout(r, 120));
     }
   };
 
@@ -192,7 +238,7 @@ export function useExplorer({ session, API_BASE_URL, pineconeKey, cloudinarySecr
     actions: {
       loadImages, handleSelectFolder, confirmDeleteImage, requestDeleteFolder, confirmDeleteFolder,
       setDeleteImgTarget, setDeleteFolderTarget,
-      toggleSelectionMode, toggleImageSelect, selectAll, clearSelection,
+      toggleSelectionMode, toggleImageSelect, rangeSelect, selectAll, clearSelection,
       bulkDelete, bulkDownload, setBulkDeleteConfirm,
     }
   };

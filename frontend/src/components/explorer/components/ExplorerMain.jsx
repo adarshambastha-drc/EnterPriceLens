@@ -5,7 +5,7 @@ export default function ExplorerMain({ state, actions, setSelectedImageUrl }) {
   const { selectedFolder, images, loadingImages, loadingMore, hasMore, nextCursor,
           selectionMode, selectedUrls, isBulkDeleting, bulkDeleteConfirm } = state;
   const { loadImages, setDeleteImgTarget, toggleSelectionMode, toggleImageSelect,
-          selectAll, clearSelection, bulkDelete, bulkDownload, setBulkDeleteConfirm } = actions;
+          rangeSelect, selectAll, clearSelection, bulkDelete, bulkDownload, setBulkDeleteConfirm } = actions;
 
   if (!selectedFolder) {
     return (
@@ -37,8 +37,22 @@ export default function ExplorerMain({ state, actions, setSelectedImageUrl }) {
   }
 
   const selectedCount = selectedUrls.size;
+  // Show the bulk toolbar whenever something is selected, even if the user
+  // hasn't explicitly toggled selection mode. This way Ctrl+click selections
+  // surface their Download/Delete actions immediately.
+  const showSelectionToolbar = selectionMode || selectedCount > 0;
 
-  const handleCardClick = (img) => {
+  const handleCardClick = (e, img) => {
+    if (e.shiftKey) {
+      e.preventDefault();
+      rangeSelect(img);
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      toggleImageSelect(img);
+      return;
+    }
     if (selectionMode) {
       toggleImageSelect(img);
     } else {
@@ -67,7 +81,7 @@ export default function ExplorerMain({ state, actions, setSelectedImageUrl }) {
         </div>
       </div>
 
-      {selectionMode && (
+      {showSelectionToolbar ? (
         <div className="explorer-selection-toolbar">
           <span className="sel-count">{selectedCount} selected</span>
           <button className="sel-btn" onClick={selectAll} disabled={isBulkDeleting}>
@@ -102,6 +116,10 @@ export default function ExplorerMain({ state, actions, setSelectedImageUrl }) {
             </button>
           )}
         </div>
+      ) : (
+        <div className="explorer-selection-hint">
+          Click to preview · Ctrl/⌘-click to select · Shift-click for range
+        </div>
       )}
 
       <div className="explorer-image-grid">
@@ -111,17 +129,22 @@ export default function ExplorerMain({ state, actions, setSelectedImageUrl }) {
             <div
               key={i}
               className={`explorer-img-card${isSelected ? ' selected' : ''}`}
-              onClick={() => handleCardClick(img)}
-              title={selectionMode ? (isSelected ? 'Deselect' : 'Select') : 'Click to preview'}
+              onClick={(e) => handleCardClick(e, img)}
+              title={
+                selectionMode
+                  ? (isSelected ? 'Deselect' : 'Select')
+                  : 'Click to preview · Ctrl/⌘-click to select · Shift-click for range'
+              }
             >
               <img src={img.thumb_url || img.url} alt={img.public_id} className="explorer-img" loading="lazy" decoding="async" />
-              {selectionMode ? (
+              {(selectionMode || isSelected) && (
                 <div className="explorer-img-select-overlay">
                   <div className={`explorer-check ${isSelected ? 'checked' : ''}`}>
                     {isSelected && '✓'}
                   </div>
                 </div>
-              ) : (
+              )}
+              {!selectionMode && (
                 <div className="explorer-img-overlay">
                   <button className="explorer-img-zoom" onClick={e => { e.stopPropagation(); setSelectedImageUrl?.(img.url); }} title="Preview">🔍</button>
                   <button className="explorer-img-delete" onClick={e => handleDeleteClick(e, img)} title="Delete image">🗑️</button>
