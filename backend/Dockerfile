@@ -73,31 +73,21 @@ print("Build complete! InsightFace models download on first startup.")
 
 EOF
 
+# ── Convert + INT8-quantize SigLIP / DINOv2 to ONNX at build time ───────
+# Models are NOT committed to the repo — they're regenerated here from the
+# HF weights cached by the pre-download step above.
+RUN python scripts/convert_to_onnx.py
+ENV ONNX_MODELS_DIR=/app/onnx_models
+
 EXPOSE 7860
 ENV WEB_CONCURRENCY=1
 
-
-CMD uvicorn main:app \
-        --host 0.0.0.0 \
-        --port 7860 \
-
-        # Add these environment variables to your existing Dockerfile.
-# They significantly improve CPU inference throughput on HF free tier.
-
+# Threading + ONNX Runtime tuning for HF free-tier CPU
 ENV OMP_NUM_THREADS=2
 ENV MKL_NUM_THREADS=2
 ENV OPENBLAS_NUM_THREADS=2
 ENV NUMEXPR_NUM_THREADS=2
 ENV TOKENIZERS_PARALLELISM=false
-
-# Tell ONNX Runtime to use CPU optimizations aggressively
 ENV ORT_DISABLE_ALL_OPTIMIZATIONS=0
-
-# COPY the pre-converted ONNX models into the image.
-# Run scripts/convert_to_onnx.py locally first, then commit onnx_models/
-# to your Space repo.
-COPY onnx_models/ /app/onnx_models/
-ENV ONNX_MODELS_DIR=/app/onnx_models
-
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "7860"]

@@ -25,6 +25,10 @@ backend/temp_uploads/
 *.pth
 backend/yolov8n.pt
 
+# ONNX models — regenerated at Docker build time via scripts/convert_to_onnx.py
+backend/onnx_models/
+*.onnx
+
 # ==============================
 # REACT FRONTEND
 # ==============================

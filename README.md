@@ -1,93 +1,198 @@
-# PhotoFinderV2
+# 📸 PhotoFinder V2 — Enterprise Lens
+
+> **Find any face. Find any object. Across millions of photos. In milliseconds.**
+
+PhotoFinder V2 (Enterprise Lens) is a production-grade visual search platform. Upload your photo library once, and from then on you can search it by **face**, by **object**, or by **scene** — using nothing but a query image. It's built for event photographers, archivists, and anyone drowning in a photo library that's too large for human eyes.
+
+The system runs a **two-lane AI pipeline** — faces go through ArcFace + AdaFace (512-D embeddings, fused for accuracy), objects go through SigLIP + DINOv2 + YOLOv11-seg. Vectors live in Pinecone, images live in Cloudinary, identity clusters live in Supabase, and the whole stack is wired up so users bring their own keys (BYOK) — no central data lake, no privacy compromise.
+
+---
+
+## 🌐 Live Demo & Links
+
+| | |
+|---|---|
+| 🚀 **Live App** | [photofinderv2.vercel.app](https://photofinderv2.vercel.app) |
+| 🎬 **Presentation Website** | [Canva-Presentation-link](https://canva.link/mtyuye8u72jmx3m) *(includes blog, docs and walkthrough)* |
+| 🦊 **Frontend Repository** | [GitLab — photofinderv2/frontend](https://gitlab.com/adarsh.ambastha/photofinderv2/-/tree/main/frontend) *(hosted on Vercel)* |
+| 🤗 **Backend API** | [adarshdrc-visual-search-api.hf.space](https://adarshdrc-visual-search-api.hf.space) *(hosted on Hugging Face Spaces)* |
+
+---
+
+## 👋 About the Author
+
+Hi, I'm **Adarsh** — the engineer behind Enterprise Lens. I built this project to push two-lane biometric retrieval onto a free-tier infra stack and prove it can hold its own against far more expensive setups.
+
+| | |
+|---|---|
+| 📧 Email | [adarshworksindata@gmail.com](mailto:adarshworksindata@gmail.com) |
+| 💼 LinkedIn | [linkedin.com/in/adarsh-dau](https://www.linkedin.com/in/adarsh-dau/) |
+| 🐙 GitHub | [github.com/Adarsh-Works-In-Data](https://github.com/Adarsh-Works-In-Data) |
+| 🦊 GitLab | [gitlab.com/adarsh.ambastha](https://gitlab.com/adarsh.ambastha/photofinderv2/) |
+| 🤗 Hugging Face | [https://huggingface.co/spaces/AdarshDRC](https://huggingface.co/spaces/AdarshDRC/visual-search-api) |
+| 🐦 X / Twitter | [@adarsh](https://x.com/) |
 
 
+---
 
-## Getting started
+## ✨ What It Does
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+- **Face Search** — Upload a face photo, get every image of that person from your library back, sorted by similarity. Multi-angle search lets you upload front/left/right shots and fuses the embeddings server-side for one super-accurate query.
+- **Object Search** — Find every photo containing a red sedan, a Labrador, a guitar, etc., using a query image of the object.
+- **People View** — HDBSCAN automatically clusters your library by identity. You get an "album per person" view; rename clusters ("Mom", "Sarah") and they stick.
+- **File Explorer** — Browse and manage your Cloudinary library by folder/category. Lightbox preview, scroll-to-zoom, click-to-close.
+- **Bring Your Own Keys** — Users sign in with Google (Supabase Auth) and provide their **own** Pinecone + Cloudinary credentials. The backend never stores your photos or vectors centrally.
+- **Admin Panel** — Privileged users get a system-wide dashboard for monitoring uploads, jobs, and logs.
+- **Blog & Docs** — In-app engineering blog explaining design decisions (two-lane architecture, FAISS → Pinecone migration, sub-10ms latency at 50M vectors).
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+---
 
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## 🏗 Architecture
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/adarsh.ambastha/photofinderv2.git
-git branch -M main
-git push -uf origin main
+┌─────────────────────────────────┐         ┌──────────────────────────────────┐
+│   Frontend  (React 19 + Vite)   │         │       Backend  (FastAPI)         │
+│                                 │  HTTPS  │                                  │
+│   • Hosted on Vercel            │ ──────► │   • Hosted on Hugging Face Spaces│
+│   • Source on GitLab            │  CORS   │   • Docker image (Python 3.10)   │
+│   • Supabase Auth (Google PKCE) │         │   • CPU-only inference (2 vCPU)  │
+└─────────────────────────────────┘         └──────────────────────────────────┘
+                                                          │
+                ┌─────────────────────────────────────────┼──────────────────────────────────────┐
+                │                                         │                                      │
+                ▼                                         ▼                                      ▼
+    ┌────────────────────┐                  ┌────────────────────────┐               ┌────────────────────┐
+    │  AI Models (CPU)   │                  │  Vector DB — Pinecone  │               │  Object Storage    │
+    │                    │                  │                        │               │  Cloudinary CDN    │
+    │  • SCRFD detector  │                  │  • faces-arcface (512) │               │                    │
+    │  • ArcFace-R100    │                  │  • faces-adaface (512) │               │  • Image hosting   │
+    │  • AdaFace         │                  │  • enterprise-objects  │               │  • Auto thumbnails │
+    │  • SigLIP-B/16     │                  │    (fused 768-D)       │               │  • Folder browsing │
+    │  • DINOv2-base     │                  │  Per-user keys (BYOK)  │               │  Per-user URL      │
+    │  • YOLOv11-seg     │                  └────────────────────────┘               └────────────────────┘
+    │  ONNX-quantised    │
+    └────────────────────┘                  ┌────────────────────────┐               ┌────────────────────┐
+                                            │  Supabase (Postgres)   │               │  Upstash Redis     │
+                                            │                        │               │                    │
+                                            │  • user_settings       │               │  • Job queue       │
+                                            │  • face_clusters       │               │  • Inference cache │
+                                            │    (HDBSCAN output)    │               │  • Rate limiting   │
+                                            │  • Auth + admin flags  │               │  REST API (HTTP)   │
+                                            └────────────────────────┘               └────────────────────┘
 ```
 
-## Integrate with your tools
+### Two-Lane Inference
 
-* [Set up project integrations](https://gitlab.com/adarsh.ambastha/photofinderv2/-/settings/integrations)
+When an image arrives, we don't run one model. We run **two parallel pipelines** with separate semaphores so face detection and object embedding don't fight for the same CPU cores:
 
-## Collaborate with your team
+1. **Face lane** — SCRFD detects faces → align to ArcFace's 5-point template → embed with ArcFace-R100 → embed with AdaFace → store both 512-D vectors in two Pinecone indexes. At query time we score-fuse (0.6 × ArcFace + 0.4 × AdaFace, NIST-FRVT standard).
+2. **Object lane** — YOLOv11-seg crops salient regions → SigLIP-B/16 + DINOv2-base run in parallel on each crop → concatenate to 768-D → store in Pinecone.
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+After indexing, **HDBSCAN** clusters all face vectors per user and writes the cluster IDs back to Supabase. Result: the "People View" tab and **cluster-aware search** — when a face matches with high confidence, we expand the result set to include every image already known to belong to that identity cluster (near-100% recall on well-indexed people).
 
-## Test and Deploy
+---
 
-Use the built-in continuous integration in GitLab.
+## 🚀 Quick Start (For Users)
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+1. Visit [photofinderv2.vercel.app](https://photofinderv2.vercel.app).
+2. Sign in with Google.
+3. Paste your **Pinecone API key** and your **Cloudinary Environment URL** in the onboarding modal. *(Free-tier accounts work fine — both providers have generous free plans.)*
+4. Click **Verify & Save**. The backend will create the required indexes (`faces-arcface`, `faces-adaface`, `enterprise-objects`) on your Pinecone project automatically.
+5. Go to **Upload** → drag in some photos. Use Google Drive picker for bulk imports.
+6. Hop over to **Search** → drop a query image → done.
 
-***
+> **Privacy note:** your keys are encrypted at rest in Supabase and only ever leave the browser to talk to your *own* Pinecone/Cloudinary projects. The backend is stateless w.r.t. your data — it acts as an inference proxy.
 
-# Editing this README
+---
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+## 🧑‍💻 Local Development
 
-## Suggestions for a good README
+This monorepo holds **both** codebases. See the per-folder READMEs for full instructions:
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+- **[frontend/README.md](frontend/README.md)** — React 19 + Vite SPA (deployed to Vercel)
+- **[backend/README.md](backend/README.md)** — FastAPI inference service (mirrored to Hugging Face Spaces)
 
-## Name
-Choose a self-explaining name for your project.
+TL;DR:
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+```bash
+# Frontend
+cd frontend
+npm install
+cp .env.local.example .env.local        # then fill in your Supabase keys
+npm run dev                              # http://localhost:5173
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+# Backend
+cd ../backend
+cp .env.example .env                     # then fill in your secrets
+docker build -t enterprise-lens .
+docker run -p 7860:7860 --env-file .env enterprise-lens
+```
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+---
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+## 🛠 Tech Stack
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+| Layer | Tooling |
+|---|---|
+| **Frontend** | React 19, Vite 7, vanilla CSS (theme-token driven), Supabase JS SDK |
+| **Auth** | Supabase Auth (Google OAuth, PKCE flow) |
+| **Backend** | FastAPI, Uvicorn, Python 3.10, Docker |
+| **AI / ML** | PyTorch CPU, ONNX Runtime, InsightFace (SCRFD + ArcFace), AdaFace, SigLIP, DINOv2, YOLOv11-seg, HDBSCAN |
+| **Vector DB** | Pinecone Serverless |
+| **Storage** | Cloudinary |
+| **Metadata DB** | Supabase Postgres |
+| **Cache / Queue** | Upstash Redis (HTTP REST) |
+| **Hosting** | Vercel (frontend) · Hugging Face Spaces (backend, free CPU tier) |
+| **Repos** | GitLab (frontend) · HF Spaces (backend) |
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+---
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+## 📂 Repo Layout
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+```
+photofinderv2/
+├── frontend/                      # React 19 SPA — see frontend/README.md
+│   ├── src/
+│   │   ├── App.jsx                # Tab router + auth state
+│   │   ├── components/            # home, search, upload, people, explorer, settings, admin, blog, docs
+│   │   ├── context/               # GlobalDBContext (encrypted key storage)
+│   │   ├── hooks/                 # useDrivePicker, useLogger, useTheme, useSound, useReveal
+│   │   ├── utils/                 # api.js, constants.js, soundEngine, helpers
+│   │   ├── supabaseClient.js      # PKCE-mode Supabase client
+│   │   └── App.css                # Theme tokens + global styles
+│   ├── package.json               # Vite + React 19, no Tailwind
+│   ├── vite.config.js
+│   └── .env.local.example         # Copy to .env.local and fill in
+│
+├── backend/                       # FastAPI inference service — see backend/README.md
+│   ├── main.py                    # FastAPI app + lifespan (model loading, semaphores)
+│   ├── src/
+│   │   ├── api/                   # Routers — system, search, upload, explorer, people, jobs, danger
+│   │   ├── core/                  # config, security (BYOK key parsing), logging
+│   │   ├── services/              # ai_manager, db_client, clustering, jobs, cache, onnx_models
+│   │   └── common/                # Shared utilities
+│   ├── scripts/                   # convert_to_onnx.py, calibrate_threshold.py, …
+│   ├── Dockerfile                 # Python 3.10-slim — builds ONNX models at image build
+│   ├── requirements.txt
+│   └── .env.example               # Copy to .env and fill in
+│
+├── .gitlab-ci.yml                 # CI — HF Spaces warmup ping
+├── LICENSE                        # MIT
+└── README.md                      # ← you are here
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+The backend (FastAPI) lives in [`backend/`](backend/) and is mirrored to Hugging Face Spaces for deployment. See [backend/README.md](backend/README.md) for endpoint docs and deployment instructions.
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+---
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+## 📜 License
 
-## License
-For open source projects, say how it is licensed.
+MIT — feel free to fork, learn, and remix.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+---
+
+## 🙏 Credits
+
+Built by **Adarsh** during a deep-dive into modern face/object retrieval. Special thanks to the maintainers of InsightFace, AdaFace, SigLIP, DINOv2, and Ultralytics — without their open weights, none of this would be free.
+
+Got questions, ideas, or want to collaborate? Email me at [adarshworksindata@gmail.com](mailto:adarshworksindata@gmail.com).
